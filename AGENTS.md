@@ -73,7 +73,7 @@ ShuPort は就活支援 Web アプリケーション。ES 作成にかかる時�
 - 新規登録画面に年齢確認のチェックは設けない（基本設計書 v16 第14章 No.1 の決定）
 - レート制限の上限と、上限に達したときのメッセージの文言は、API定義書 v18 第5章と基本設計書 v16 4.5 のとおりとする
 - API の受け口は app/Http/Controllers/Api/V1 に作る（app/Http/Controllers/CompanyController.php は使わない）
-- 画面から呼ぶ API は、詳細設計書 v7 付録A の A.4 に、その API の項目が書かれてから作る。A.4 に無い項目・並び順・エラーを推測で作らない（決定24）
+- 画面から呼ぶ API（API-14〜API-35、API-38、API-39）は、詳細設計書 v7 付録A の A.4 に、その API の項目が書かれてから作る。A.4 に無い項目・並び順・エラーを推測で作らない（決定24）
 - 帳票の API-26・API-27 は、使用するライブラリの承認が下りるまで実装しない。API-42（タスク削除）は作らない（受け口のまま 501 を返す）
 - 日時：アプリと DB の接続のタイムゾーンは Asia/Tokyo（config/app.php と config/database.php の pgsql に直接書く。APP_TIMEZONE は使わない）。API の日時は +09:00 を付けた ISO 8601、日付だけの項目は YYYY-MM-DD。オフセットのない日時は日本時間として受け取る。Eloquent の既定の JSON（UTC の Z 付き）のまま返さない（決定20）
 - 環境変数：DB の接続は DB_CONNECTION（pgsql）と DB_URL。DATABASE_URL は使わない。env() は config/ の中だけで使う（決定21）

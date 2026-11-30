@@ -15,8 +15,8 @@ class DemoLoginPeriodTest extends TestCase
     private function setPeriod(?string $start, ?string $end): void
     {
         config([
-            'shuport.demo_login_start_at' => $start,
-            'shuport.demo_login_end_at' => $end,
+            'shuport.demo_login.start_at' => $start,
+            'shuport.demo_login.end_at' => $end,
         ]);
     }
 

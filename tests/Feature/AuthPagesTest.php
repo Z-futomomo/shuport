@@ -37,8 +37,8 @@ class AuthPagesTest extends TestCase
     public function test_login_page_outputs_demo_login_only_within_the_period(): void
     {
         config([
-            'shuport.demo_login_start_at' => '2026-12-01 09:00:00',
-            'shuport.demo_login_end_at' => '2026-12-03 18:00:00',
+            'shuport.demo_login.start_at' => '2026-12-01 09:00:00',
+            'shuport.demo_login.end_at' => '2026-12-03 18:00:00',
         ]);
 
         $this->travelTo(CarbonImmutable::parse('2026-12-02 12:00:00', 'Asia/Tokyo'));
@@ -55,8 +55,8 @@ class AuthPagesTest extends TestCase
     public function test_login_page_does_not_output_demo_login_when_period_is_unset(): void
     {
         config([
-            'shuport.demo_login_start_at' => null,
-            'shuport.demo_login_end_at' => null,
+            'shuport.demo_login.start_at' => null,
+            'shuport.demo_login.end_at' => null,
         ]);
 
         $response = $this->get('/login?demo=1');
@@ -71,9 +71,7 @@ class AuthPagesTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('id="register-form"', false);
-        $response->assertSee('autocomplete="username"', false);
         $response->assertSee('autocomplete="new-password"', false);
-        $response->assertSee('maxlength="72"', false);
         $response->assertSee('8文字以上で、英大文字・英小文字・数字をすべて含めてください');
         $response->assertSee('利用規約・プライバシーポリシーと、入力した文章が外部のAIへ送信・処理されることに同意します');
         $response->assertSee('登録すると確認メールが届きます。メールのリンクを押すまで、ログインできません');

@@ -19,6 +19,15 @@ class Task extends Model
     protected $guarded = [];
 
     /**
+     * DB の既定値（is_done = false）と同じ値を、作った直後のモデルでも持つ。
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'is_done' => false,
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

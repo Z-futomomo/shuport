@@ -145,4 +145,8 @@ export default async function init() {
     });
 
     await load();
+
+    // No.6 で「登録」した直後は、その企業の詳細（M1）を①企業研究タブで開く（画面詳細 v0.4 4.3）
+    const openCompanyId = initialParams.get('company_id');
+    if (openCompanyId) openCompanyDetail(openCompanyId);
 }

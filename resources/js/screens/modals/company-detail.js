@@ -59,20 +59,22 @@ function scheduleResearchPoll() {
     pollTimer = setTimeout(async () => {
         pollTimer = null;
         if (el('modal-company-detail').hidden || companyId === null) return;
-        await loadDetail();
+        await loadDetail(false);
         if (detail && (detail.research_status === 'queued' || detail.research_status === 'processing')) {
             scheduleResearchPoll();
         }
     }, 3000);
 }
 
-async function loadDetail() {
+async function loadDetail(all = true) {
     detail = await api(`/api/v1/companies/${companyId}`);
     renderHeader();
     renderResearch();
-    renderEsList();
-    renderJob();
     renderHistories();
+    if (all) {
+        renderEsList();
+        renderJob();
+    }
 }
 
 function renderHeader() {
@@ -323,7 +325,7 @@ function wire() {
                 // 取得が終わるまで API-19 を読み直す（取得日が変わったら完了）
                 for (let i = 0; i < 40; i++) {
                     await new Promise((r) => setTimeout(r, 3000));
-                    await loadDetail();
+                    await loadDetail(false);
                     if ((detail.topics?.fetched_at ?? null) !== before) break;
                 }
             }

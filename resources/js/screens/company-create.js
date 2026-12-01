@@ -100,7 +100,7 @@ export default function init() {
             });
             if (err.status === 409) {
                 // 二重登録（6.3）。登録済みの企業は企業一覧から開ける
-                showMessage(`${err.message} <a href="/companies">企業一覧を開く</a>`);
+                showMessage(`${err.message} <a href="/companies" class="font-bold underline">企業一覧を開く</a>`);
             } else if (err.status === 422 && err.errors) {
                 // 入力エラーは項目の直下に表示する（v0.2 3.4）
                 let shown = false;
@@ -122,7 +122,7 @@ export default function init() {
             data?.research_job_status === 'limit_reached' ||
             data?.research_job_status === 'skipped_ai_unavailable'
         ) {
-            showMessage(`${data.message ?? ''} <a href="/companies">企業一覧を開く</a>`);
+            showMessage(`${data.message ?? ''} <a href="/companies" class="font-bold underline">企業一覧を開く</a>`);
             buttons.forEach((b) => {
                 b.disabled = false;
             });
@@ -131,7 +131,8 @@ export default function init() {
         if (action === 'register-and-es') {
             location.href = `/entry-sheets/new?company_id=${data.company_id}`;
         } else {
-            location.href = '/companies';
+            // 登録した企業の詳細（M1）を企業一覧側で開く（画面詳細 v0.4 4.3）
+            location.href = `/companies?company_id=${data.company_id}`;
         }
     });
 }

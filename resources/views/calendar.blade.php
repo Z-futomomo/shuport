@@ -4,23 +4,31 @@
 @section('page', 'calendar')
 
 @section('content')
-    <h1>カレンダー</h1>
-    {{-- No.8（詳細設計書 第4章）。予定の取得は API-28。処理は resources/js/screens/calendar.js --}}
-    <div>
-        <button id="btn-prev-month" type="button">前へ</button>
-        <span id="calendar-title"></span>
-        <button id="btn-next-month" type="button">次へ</button>
-        <button id="btn-today" type="button">今日</button>
-        <button id="btn-view-month" type="button">月表示</button>
-        <button id="btn-view-week" type="button">週表示</button>
-        <button id="btn-add-event" type="button">予定を登録</button>
+    <div class="mx-auto max-w-[1120px]">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-[22px] font-bold text-navy">カレンダー</h1>
+            {{-- No.8（詳細設計書 第4章）。予定の取得は API-28。処理は resources/js/screens/calendar.js --}}
+            <div class="ml-auto flex items-center gap-2">
+                <button id="btn-prev-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">前へ</button>
+                <span id="calendar-title" class="min-w-40 text-center text-base font-bold text-slate-800"></span>
+                <button id="btn-next-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">次へ</button>
+                <button id="btn-today" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">今日</button>
+                <span class="flex rounded-xl border border-slate-300 bg-white p-1">
+                    <button id="btn-view-month" type="button">月表示</button>
+                    <button id="btn-view-week" type="button">週表示</button>
+                </span>
+                <button id="btn-add-event" type="button" class="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm">予定を登録</button>
+            </div>
+        </div>
+        <p id="calendar-notice" class="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800" hidden></p>
+        <div class="mt-5 rounded-2xl border border-slate-200 bg-white p-4">
+            <div id="calendar-grid"></div>
+        </div>
+        <section class="mt-5 rounded-2xl border border-slate-200 bg-white px-5 py-5">
+            <h2 class="text-base font-bold text-slate-800">この月の予定</h2>
+            <ul id="event-list" class="mt-2 divide-y divide-slate-100"></ul>
+        </section>
     </div>
-    <p id="calendar-notice" hidden></p>
-    <div id="calendar-grid"></div>
-    <section>
-        <h2>この月の予定</h2>
-        <ul id="event-list"></ul>
-    </section>
 
     @include('components.modals.event-form')
 @endsection

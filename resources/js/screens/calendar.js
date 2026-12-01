@@ -90,6 +90,15 @@ export default async function init() {
             view === 'month'
                 ? `${y}年${m}月`
                 : `${start.replaceAll('-', '/')} 〜 ${end.replaceAll('-', '/')}`;
+        // 表示切替ボタンの選択状態（月表示・週表示）
+        const seg = (active) =>
+            active
+                ? 'rounded-lg bg-brand-bg px-3 py-1.5 text-sm font-bold text-navy'
+                : 'rounded-lg px-3 py-1.5 text-sm text-slate-500';
+        const btnMonth = document.getElementById('btn-view-month');
+        const btnWeek = document.getElementById('btn-view-week');
+        if (btnMonth) btnMonth.className = seg(view === 'month');
+        if (btnWeek) btnWeek.className = seg(view === 'week');
         renderGrid(start);
         renderList(start, end);
     }
@@ -111,14 +120,14 @@ export default async function init() {
             cell.classList.add('calendar-day');
             if (view === 'month' && m !== cursorMonth) cell.classList.add('is-outside');
             if (dateStr === today) cell.classList.add('is-today');
-            const dayBtn = el('button', String(d), { type: 'button' });
+            const dayBtn = el('button', String(d), { type: 'button', class: 'calendar-daynum' });
             dayBtn.addEventListener('click', () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap }));
             cell.append(dayBtn);
             events
                 .filter((e) => e.start_at.slice(0, 10) === dateStr)
                 .slice(0, 3)
                 .forEach((event) => {
-                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button' });
+                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip' });
                     if (isDeadlineNear(event)) chip.classList.add('text-red-700');
                     chip.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
                     cell.append(chip);
@@ -134,19 +143,19 @@ export default async function init() {
             return day >= start && day <= end;
         });
         if (inRange.length === 0) {
-            list.append(el('li', view === 'month' ? 'この月の予定はありません' : 'この週の予定はありません'));
+            list.append(el('li', view === 'month' ? 'この月の予定はありません' : 'この週の予定はありません', { class: 'py-3 text-sm text-slate-500' }));
             return;
         }
         inRange.forEach((event) => {
             const day = event.start_at.slice(0, 10);
             const { m, d } = parseDateStr(day);
             const label = `${m}/${d}（${WEEKDAYS[weekdayOf(day)]}）${timeOf(event.start_at)} ${event.event_type} ${event.title}`;
-            const btn = el('button', label, { type: 'button' });
+            const btn = el('button', label, { type: 'button', class: 'text-left text-slate-700 hover:text-brand' });
             if (isDeadlineNear(event)) btn.classList.add('text-red-700');
             btn.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
-            const item = el('li');
+            const item = el('li', null, { class: 'py-2.5 text-sm' });
             item.append(btn);
-            if (event.company_name) item.append(el('span', `（${event.company_name}）`));
+            if (event.company_name) item.append(el('span', `（${event.company_name}）`, { class: 'text-xs text-slate-500' }));
             list.append(item);
         });
     }

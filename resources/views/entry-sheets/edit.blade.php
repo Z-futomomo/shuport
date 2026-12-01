@@ -4,29 +4,31 @@
 @section('page', 'entry-sheet')
 
 @section('content')
-    <h1>ES作成・編集</h1>
-    {{-- No.7（画面詳細設計書「企業追加・ES作成・帳票」v0.2 第4章）。
-         取得 API-24、保存 API-25、AI生成 API-08・API-13、状態 API-11、
-         PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js --}}
-    <p>企業：<span id="es-company"></span>（<span id="es-industry"></span>）</p>
-    <div>
-        <label for="es-title">ES の名前</label>
-        <input id="es-title" type="text">
-        <p id="es-title-error" hidden></p>
-    </div>
-    <div>
-        <button id="btn-generate" type="button">AI生成</button>
-        <button id="btn-save" type="button">保存</button>
-        <button id="btn-pdf" type="button">ES PDF出力</button>
-        <button id="btn-excel" type="button">履歴書Excel出力</button>
-    </div>
-    <p id="form-message" hidden></p>
-    <div id="generate-progress" hidden>
-        <p id="progress-text">AI生成を受け付けました</p>
-        <button id="btn-progress-dismiss" type="button">研究を待たずに進める</button>
-    </div>
-    <div id="question-list"></div>
-    <div>
-        <button id="btn-add-question" type="button">設問を追加</button>
+    <div class="mx-auto max-w-[880px]">
+        <h1 class="text-[22px] font-bold text-navy">ES作成・編集</h1>
+        {{-- No.7（画面詳細設計書「企業追加・ES作成・帳票」v0.2 第4章）。
+             取得 API-24、保存 API-25、AI生成 API-08・API-13、状態 API-11、
+             PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js --}}
+        <p class="mt-2 text-sm text-slate-500">企業：<span id="es-company" class="font-bold text-slate-700"></span>（<span id="es-industry"></span>）</p>
+        <div class="mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5">
+            <label for="es-title" class="mb-2 block text-xs font-bold text-slate-600">ES の名前</label>
+            <input id="es-title" type="text" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
+            <p id="es-title-error" class="mt-1.5 text-sm text-red-600" hidden></p>
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+                <button id="btn-generate" type="button" class="rounded-xl bg-navy px-5 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-60">AI生成</button>
+                <button id="btn-save" type="button" class="rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-sm disabled:opacity-60">保存</button>
+                <button id="btn-pdf" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-60">ES PDF出力</button>
+                <button id="btn-excel" type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 disabled:opacity-60">履歴書Excel出力</button>
+            </div>
+        </div>
+        <p id="form-message" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
+        <div id="generate-progress" class="mt-4 rounded-xl border border-brand-light bg-brand-bg px-4 py-3" hidden>
+            <p id="progress-text" class="text-sm font-bold text-navy">AI生成を受け付けました</p>
+            <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">研究を待たずに進める</button>
+        </div>
+        <div id="question-list"></div>
+        <div>
+            <button id="btn-add-question" type="button" class="mt-5 w-full rounded-2xl border-2 border-dashed border-slate-300 py-4 text-sm font-bold text-slate-500 transition hover:border-brand hover:text-brand disabled:opacity-40">設問を追加</button>
+        </div>
     </div>
 @endsection

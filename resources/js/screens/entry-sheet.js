@@ -125,11 +125,18 @@ export default async function init() {
         list.innerHTML = '';
         state.questions.forEach((q, index) => {
             const card = document.createElement('section');
+            card.className = 'mt-5 rounded-2xl border border-slate-200 bg-white px-6 py-5';
 
-            const head = document.createElement('p');
-            head.textContent = TYPE_LABELS[q.type] ?? q.type;
+            const head = document.createElement('div');
+            head.className = 'flex items-center gap-2';
+            const typePill = document.createElement('span');
+            typePill.className = 'rounded-full bg-brand-bg px-3 py-1 text-xs font-bold text-navy';
+            typePill.textContent = TYPE_LABELS[q.type] ?? q.type;
+            head.append(typePill);
+            const smallBtn = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-600 disabled:opacity-40';
             const btnUp = document.createElement('button');
             btnUp.type = 'button';
+            btnUp.className = `${smallBtn} ml-auto`;
             btnUp.textContent = '上へ';
             btnUp.disabled = index === 0;
             btnUp.addEventListener('click', () => {
@@ -142,6 +149,7 @@ export default async function init() {
             });
             const btnDown = document.createElement('button');
             btnDown.type = 'button';
+            btnDown.className = smallBtn;
             btnDown.textContent = '下へ';
             btnDown.disabled = index === state.questions.length - 1;
             btnDown.addEventListener('click', () => {
@@ -154,6 +162,7 @@ export default async function init() {
             });
             const btnDelete = document.createElement('button');
             btnDelete.type = 'button';
+            btnDelete.className = `${smallBtn} text-red-600`;
             btnDelete.textContent = '削除';
             // 設問は最低1件。残り1件のときは押せない（v0.2 4.3）
             btnDelete.disabled = state.questions.length <= 1;
@@ -163,12 +172,16 @@ export default async function init() {
                 markDirty();
                 renderQuestions();
             });
-            head.append(' ', btnUp, ' ', btnDown, ' ', btnDelete);
+            head.append(btnUp, btnDown, btnDelete);
             card.append(head);
 
+            const labelCls = 'mt-4 block text-xs font-bold text-slate-600';
+            const inputCls = 'mt-2 block h-11 w-full rounded-xl border border-slate-300 px-3 text-sm font-normal text-slate-800 outline-none focus:border-brand';
             const textLabel = document.createElement('label');
+            textLabel.className = labelCls;
             textLabel.textContent = '設問文';
             const textInput = document.createElement('input');
+            textInput.className = inputCls;
             textInput.type = 'text';
             textInput.value = q.question_text ?? '';
             textInput.addEventListener('input', () => {
@@ -179,8 +192,10 @@ export default async function init() {
             card.append(textLabel);
 
             const maxLabel = document.createElement('label');
+            maxLabel.className = labelCls;
             maxLabel.textContent = '最大文字数';
             const maxInput = document.createElement('input');
+            maxInput.className = 'mt-2 block h-11 w-32 rounded-xl border border-slate-300 px-3 text-sm font-normal text-slate-800 outline-none focus:border-brand';
             maxInput.type = 'number';
             maxInput.min = '1';
             maxInput.max = '2000';
@@ -195,11 +210,14 @@ export default async function init() {
             card.append(maxLabel);
 
             const answerLabel = document.createElement('label');
+            answerLabel.className = labelCls;
             answerLabel.textContent = '回答';
             const answerInput = document.createElement('textarea');
+            answerInput.className = 'mt-2 block w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal leading-relaxed text-slate-800 outline-none focus:border-brand';
             answerInput.rows = 6;
             answerInput.value = q.answer ?? '';
             const count = document.createElement('p');
+            count.className = 'mt-1.5 text-right text-xs text-slate-500';
             const updateCount = () => {
                 const n = countPoints(q.answer);
                 const max = Number(q.max_chars) || 0;
@@ -218,13 +236,17 @@ export default async function init() {
 
             // AI の初案（最大文字数の判定対象にしない。v0.2 4.3）
             if (q.ai_draft) {
+                const draftBox = document.createElement('div');
+                draftBox.className = 'mt-4 rounded-xl bg-brand-bg px-4 py-4';
                 const draftHead = document.createElement('p');
+                draftHead.className = 'text-xs font-bold text-navy';
                 draftHead.textContent = `AIの初案（PDFには出力されません）（${countPoints(q.ai_draft)}文字）`;
                 const draftBody = document.createElement('div');
-                draftBody.style.whiteSpace = 'pre-wrap';
+                draftBody.className = 'mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700';
                 draftBody.textContent = q.ai_draft;
                 const btnAdopt = document.createElement('button');
                 btnAdopt.type = 'button';
+                btnAdopt.className = 'mt-3 rounded-lg bg-navy px-3 py-1.5 text-xs font-bold text-white';
                 btnAdopt.textContent = '採用';
                 btnAdopt.addEventListener('click', () => {
                     if (
@@ -239,13 +261,15 @@ export default async function init() {
                 });
                 const btnDiscard = document.createElement('button');
                 btnDiscard.type = 'button';
+                btnDiscard.className = 'mt-3 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600';
                 btnDiscard.textContent = '破棄';
                 btnDiscard.addEventListener('click', () => {
                     q.ai_draft = null;
                     markDirty();
                     renderQuestions();
                 });
-                card.append(draftHead, draftBody, btnAdopt, ' ', btnDiscard);
+                draftBox.append(draftHead, draftBody, btnAdopt, ' ', btnDiscard);
+                card.append(draftBox);
             }
 
             list.append(card);
@@ -378,7 +402,7 @@ export default async function init() {
         const missing = missingForGenerate(profile);
         if (missing.length > 0) {
             showMessage(
-                `マイページの${missing[0]}を入力してから、AI生成を行ってください <a href="/mypage">マイページを開く</a>`,
+                `マイページの${missing[0]}を入力してから、AI生成を行ってください <a href="/mypage" class="font-bold underline">マイページを開く</a>`,
             );
             return;
         }
@@ -467,7 +491,7 @@ export default async function init() {
         const missing = missingForExcel(profile);
         if (missing.length > 0) {
             showMessage(
-                `マイページの${missing[0]}を入力してから、出力してください <a href="/mypage">マイページを開く</a>`,
+                `マイページの${missing[0]}を入力してから、出力してください <a href="/mypage" class="font-bold underline">マイページを開く</a>`,
             );
             return;
         }

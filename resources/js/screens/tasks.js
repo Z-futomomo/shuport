@@ -48,6 +48,7 @@ export default async function init() {
         list.replaceChildren();
         if (tasks.length === 0) {
             const item = document.createElement('li');
+            item.className = 'py-6 text-center text-sm text-slate-500';
             item.textContent =
                 filter === 'done'
                     ? '完了済みのタスクはありません'
@@ -61,20 +62,24 @@ export default async function init() {
         const soon = addDays(today, 3);
         tasks.forEach((task) => {
             const row = document.createElement('li');
+            row.className = 'flex items-center gap-3 py-3';
 
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
+            checkbox.className = 'h-4 w-4 shrink-0 accent-[#1e3a8a]';
             checkbox.checked = task.is_done;
             checkbox.dataset.toggle = task.id;
             row.append(checkbox);
 
             const title = document.createElement('span');
+            title.className = 'flex-1 text-sm text-slate-800';
             title.textContent = task.title;
-            if (task.is_done) title.classList.add('line-through');
+            if (task.is_done) title.classList.add('line-through', 'text-slate-400');
             row.append(title);
 
             // 期限と強調（未完了のみ。期限当日は期限切れにしない）
             const due = document.createElement('span');
+            due.className = 'text-xs text-slate-500';
             due.textContent = task.due_date.replaceAll('-', '/');
             if (!task.is_done && task.due_date < today) {
                 due.textContent = `期限切れ ${task.due_date.replaceAll('-', '/')}`;
@@ -86,12 +91,14 @@ export default async function init() {
 
             if (task.company_name) {
                 const company = document.createElement('span');
+                company.className = 'text-xs text-slate-500';
                 company.textContent = `（${task.company_name}）`;
                 row.append(company);
             }
 
             const edit = document.createElement('button');
             edit.type = 'button';
+            edit.className = 'rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-600';
             edit.textContent = '編集';
             edit.addEventListener('click', () => openTaskForm({ task, onSaved: load }));
             row.append(edit);
@@ -123,12 +130,23 @@ export default async function init() {
         await load();
     });
 
+    // 絞り込みボタンの選択状態をそろえる
+    function markFilterButtons() {
+        document.querySelectorAll('[data-filter]').forEach((btn) => {
+            btn.className =
+                btn.dataset.filter === filter
+                    ? 'rounded-lg bg-brand-bg px-3 py-1.5 text-sm font-bold text-navy'
+                    : 'rounded-lg px-3 py-1.5 text-sm text-slate-500';
+        });
+    }
     document.querySelectorAll('[data-filter]').forEach((btn) =>
         btn.addEventListener('click', () => {
             filter = btn.dataset.filter;
+            markFilterButtons();
             load();
         }),
     );
+    markFilterButtons();
     document.getElementById('btn-add-task')?.addEventListener('click', () =>
         openTaskForm({ onSaved: load }),
     );

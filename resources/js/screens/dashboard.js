@@ -77,16 +77,16 @@ export default async function init() {
 function renderUpcoming(events) {
     const section = document.getElementById('upcoming-events');
     if (events.length === 0) {
-        section.append(el('p', '直近7日間の予定はありません'));
+        section.append(el('p', '直近7日間の予定はありません', { class: 'mt-3 text-sm text-slate-500' }));
         return;
     }
-    const list = el('ul');
+    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
     events.forEach((event) => {
         const p = jstParts(event.start_at);
         const label = `${p.month}/${p.day}（${p.weekday}）${p.hour}:${p.minute} ${event.title}`;
-        const item = el('li');
-        item.append(el('a', label, { href: `/calendar?date=${event.start_at.slice(0, 10)}` }));
-        if (event.company_name) item.append(el('span', `（${event.company_name}）`));
+        const item = el('li', null, { class: 'py-2.5 text-sm' });
+        item.append(el('a', label, { href: `/calendar?date=${event.start_at.slice(0, 10)}`, class: 'text-slate-700 hover:text-brand' }));
+        if (event.company_name) item.append(el('span', `（${event.company_name}）`, { class: 'text-xs text-slate-500' }));
         list.append(item);
     });
     section.append(list);
@@ -96,19 +96,18 @@ function renderUpcoming(events) {
 function renderDueSoon(items) {
     const section = document.getElementById('near-deadlines');
     if (items.length === 0) {
-        section.append(el('p', '3日以内の締切はありません'));
+        section.append(el('p', '3日以内の締切はありません', { class: 'mt-3 text-sm text-slate-500' }));
         return;
     }
-    const list = el('ul');
+    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
     items.forEach((item) => {
         const d = dateLabel(item.due_at);
         const kind = item.kind === 'event' ? 'ES締切' : 'タスク';
         const label = `${d.month}/${d.day}（${d.weekday}）まで ${kind}：${item.title}`;
         const href = item.kind === 'event' ? `/calendar?date=${item.due_at}` : '/tasks';
-        const row = el('li');
-        row.classList.add('text-red-700');
-        row.append(el('a', label, { href }));
-        if (item.company_name) row.append(el('span', `（${item.company_name}）`));
+        const row = el('li', null, { class: 'py-2.5 text-sm text-red-700' });
+        row.append(el('a', label, { href, class: 'hover:underline' }));
+        if (item.company_name) row.append(el('span', `（${item.company_name}）`, { class: 'text-xs text-red-400' }));
         list.append(row);
     });
     section.append(list);
@@ -117,10 +116,16 @@ function renderDueSoon(items) {
 // 選考状況（確定9種のタイルを固定順で表示。0件でもタイルを出す）
 function renderStatusCounts(counts) {
     const section = document.getElementById('status-counts');
-    const grid = el('div');
+    const grid = el('div', null, { class: 'mt-3 grid grid-cols-3 gap-3' });
     SELECTION_STATUSES.forEach((status) => {
-        const link = el('a', null, { href: `/companies?status=${encodeURIComponent(status)}` });
-        link.append(el('span', status), el('strong', `${counts[status] ?? 0}件`));
+        const link = el('a', null, {
+            href: `/companies?status=${encodeURIComponent(status)}`,
+            class: 'flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-brand',
+        });
+        link.append(
+            el('span', status, { class: 'text-sm text-slate-600' }),
+            el('strong', `${counts[status] ?? 0}件`, { class: 'text-lg font-bold text-navy' }),
+        );
         grid.append(link);
     });
     section.append(grid);
@@ -130,21 +135,21 @@ function renderStatusCounts(counts) {
 function renderOpenTasks(tasks) {
     const section = document.getElementById('open-tasks');
     if (tasks.length === 0) {
-        section.append(el('p', '未完了のタスクはありません'));
+        section.append(el('p', '未完了のタスクはありません', { class: 'mt-3 text-sm text-slate-500' }));
         return;
     }
     const today = todayJst();
-    const list = el('ul');
+    const list = el('ul', null, { class: 'mt-2 divide-y divide-slate-100' });
     tasks.forEach((task) => {
         const d = dateLabel(task.due_date);
         const overdue = task.due_date < today;
         const label = overdue
             ? `期限切れ ${d.month}/${d.day} ${task.title}`
             : `${d.month}/${d.day}（${d.weekday}）まで ${task.title}`;
-        const row = el('li');
+        const row = el('li', null, { class: 'py-2.5 text-sm' });
         if (overdue) row.classList.add('text-red-700');
-        row.append(el('a', label, { href: '/tasks' }));
-        if (task.company_name) row.append(el('span', `（${task.company_name}）`));
+        row.append(el('a', label, { href: '/tasks', class: 'hover:text-brand' }));
+        if (task.company_name) row.append(el('span', `（${task.company_name}）`, { class: 'text-xs text-slate-500' }));
         list.append(row);
     });
     section.append(list);

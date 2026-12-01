@@ -22,9 +22,13 @@ function el(tag, attrs = {}) {
     return node;
 }
 
+const INPUT_CLS = 'mt-2 block h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal text-slate-800 outline-none focus:border-brand';
+const TEXTAREA_CLS = 'mt-2 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal text-slate-800 outline-none focus:border-brand';
+const ROW_CLS = 'mt-3 flex items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-4';
+
 function labeledInput(labelText, input) {
-    const wrap = el('div');
-    const label = el('label');
+    const wrap = el('div', { class: 'flex-1' });
+    const label = el('label', { class: 'block text-xs font-bold text-slate-600' });
     label.textContent = labelText;
     label.append(input);
     wrap.append(label);
@@ -32,7 +36,10 @@ function labeledInput(labelText, input) {
 }
 
 function removeButton(onRemove) {
-    const btn = el('button', { type: 'button' });
+    const btn = el('button', {
+        type: 'button',
+        class: 'shrink-0 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-red-600 disabled:opacity-40',
+    });
     btn.textContent = '削除';
     btn.addEventListener('click', onRemove);
     return btn;
@@ -56,16 +63,17 @@ export default async function init() {
     function addEducationRow(item = {}) {
         const row = el('div');
         row.classList.add('education-row');
-        const school = el('input', { type: 'text', maxlength: LIMITS.school });
+        row.className += ` ${ROW_CLS} flex-wrap`;
+        const school = el('input', { type: 'text', maxlength: LIMITS.school, class: INPUT_CLS });
         school.value = item.school_name ?? '';
         school.dataset.field = 'school_name';
-        const department = el('input', { type: 'text', maxlength: LIMITS.department });
+        const department = el('input', { type: 'text', maxlength: LIMITS.department, class: INPUT_CLS });
         department.value = item.department ?? '';
         department.dataset.field = 'department';
-        const enrollment = el('input', { type: 'month' });
+        const enrollment = el('input', { type: 'month', class: INPUT_CLS });
         enrollment.value = item.enrollment_ym ?? '';
         enrollment.dataset.field = 'enrollment_ym';
-        const graduation = el('input', { type: 'month' });
+        const graduation = el('input', { type: 'month', class: INPUT_CLS });
         graduation.value = item.graduation_ym ?? '';
         graduation.dataset.field = 'graduation_ym';
         row.append(
@@ -98,7 +106,7 @@ export default async function init() {
         if (!area) return;
         area.value = profile[key] ?? '';
         area.maxLength = limit;
-        const counter = el('span');
+        const counter = el('span', { class: 'mt-1 block text-right text-xs text-slate-500' });
         const update = () => {
             counter.textContent = `${[...area.value].length} / ${limit}文字`;
         };
@@ -114,10 +122,11 @@ export default async function init() {
     function addQualificationRow(item = {}) {
         const row = el('div');
         row.classList.add('qualification-row');
-        const name = el('input', { type: 'text', maxlength: LIMITS.qualification });
+        row.className += ` ${ROW_CLS}`;
+        const name = el('input', { type: 'text', maxlength: LIMITS.qualification, class: INPUT_CLS });
         name.value = item.name ?? '';
         name.dataset.field = 'name';
-        const acquired = el('input', { type: 'month' });
+        const acquired = el('input', { type: 'month', class: INPUT_CLS });
         acquired.value = item.acquired_ym ?? '';
         acquired.dataset.field = 'acquired_ym';
         row.append(
@@ -151,11 +160,12 @@ export default async function init() {
         if (linksBox.querySelectorAll('.link-row').length >= 5) return;
         const row = el('div');
         row.classList.add('link-row');
-        const kind = el('select');
+        row.className += ` ${ROW_CLS}`;
+        const kind = el('select', { class: INPUT_CLS });
         LINK_KINDS.forEach((k) => kind.add(new Option(k, k)));
         kind.value = item.kind ?? 'GitHub';
         kind.dataset.field = 'kind';
-        const url = el('input', { type: 'text' });
+        const url = el('input', { type: 'text', class: INPUT_CLS });
         url.value = item.url ?? '';
         url.dataset.field = 'url';
         row.append(labeledInput('種別', kind), labeledInput('URL', url), removeButton(() => row.remove()));
@@ -170,10 +180,11 @@ export default async function init() {
         if (freeBox.querySelectorAll('.free-row').length >= 5) return;
         const row = el('div');
         row.classList.add('free-row');
-        const title = el('input', { type: 'text', maxlength: LIMITS.freeTitle });
+        row.className += ` ${ROW_CLS} flex-wrap`;
+        const title = el('input', { type: 'text', maxlength: LIMITS.freeTitle, class: INPUT_CLS });
         title.value = item.title ?? '';
         title.dataset.field = 'title';
-        const content = el('textarea', { rows: 3, maxlength: LIMITS.freeContent });
+        const content = el('textarea', { rows: 3, maxlength: LIMITS.freeContent, class: TEXTAREA_CLS });
         content.value = item.content ?? '';
         content.dataset.field = 'content';
         row.append(

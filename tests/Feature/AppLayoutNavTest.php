@@ -70,8 +70,9 @@ class AppLayoutNavTest extends TestCase
             '</button>',
             'aria-label="共通ナビ"',
         ], false);
-        // 折りたたみ中は、ロゴのアイコンだけを出す（ロゴの文字・ナビの項目・下の部分を隠す）
+        // 折りたたみ中は、ロゴのアイコンだけを出す（白い背景・ロゴの文字・ナビの項目・下の部分を隠す）
         $content = (string) $response->getContent();
+        $this->assertMatchesRegularExpression('#<aside id="app-sidebar" class="[^"]*nav-collapsed:border-r-0 nav-collapsed:bg-transparent"#', $content);
         $this->assertMatchesRegularExpression('#<span class="[^"]*nav-collapsed:sr-only">ShuPort</span>#', $content);
         $this->assertMatchesRegularExpression('#<nav aria-label="共通ナビ" class="[^"]*nav-collapsed:hidden"#', $content);
         $this->assertMatchesRegularExpression('#<div class="[^"]*nav-collapsed:hidden">\s*<span[^>]*>\s*<svg[^>]*>\s*<circle cx="12" cy="8" r="4">#', $content);

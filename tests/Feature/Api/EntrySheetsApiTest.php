@@ -172,9 +172,12 @@ class EntrySheetsApiTest extends TestCase
         $this->assertSame($response->json('data.entry_sheet_id'), $generationJob->entry_sheet_id);
         $this->assertDatabaseHas('ai_usage_logs', ['purpose' => 'ES生成']);
 
-        // 企業研究のジョブには企業の ID と ai_jobs の行の ID を、それぞれの引数に渡す
+        // 企業研究のジョブには ai_job_id・company_id・user_id・usage_log_id を渡す（4.10 BG-01 の入力）
+        $usageLogId = DB::table('ai_usage_logs')->where('purpose', '企業研究')->value('id');
         Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $this->companyId
-            && $job->aiJobId === $response->json('data.research_job_id'));
+            && $job->aiJobId === $response->json('data.research_job_id')
+            && $job->userId === $this->userId
+            && $job->usageLogId === $usageLogId);
     }
 
     public function test_store_for_other_users_company_is_404(): void

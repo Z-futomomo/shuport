@@ -20,6 +20,14 @@
     --sidebar-width: clamp(220px, 15vw, 300px);
 }
 
+/* 共通ナビを折りたたんだとき（html の data-sidebar="collapsed"。resources/js/lib/nav.js）は、
+   アイコンだけの幅にする。nav-collapsed: は、折りたたみ中だけ効かせるクラスに付ける */
+:root[data-sidebar='collapsed'] {
+    --sidebar-width: 80px;
+}
+
+@custom-variant nav-collapsed (&:where([data-sidebar='collapsed'] *));
+
 /* No.8 カレンダーの格子（resources/js/screens/calendar.js が付けるクラス） */
 #calendar-grid {
     display: grid;

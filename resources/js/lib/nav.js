@@ -1,4 +1,48 @@
 import { supabase } from './supabase.js';
+import { SIDEBAR_STATE_KEY } from './constants.js';
+
+// 共通ナビの折りたたみ（resources/views/layouts/app.blade.php のロゴ「ShuPort」のボタン）。
+// 状態は html の data-sidebar に持ち、localStorage に残して画面を移っても保つ。
+// 利用者のデータではないため、ログインの情報を待たずに動かす。
+export function setupSidebarToggle() {
+    const toggle = document.getElementById('nav-toggle');
+    if (!toggle) return;
+    const root = document.documentElement;
+
+    const apply = (collapsed) => {
+        if (collapsed) {
+            root.dataset.sidebar = 'collapsed';
+        } else {
+            delete root.dataset.sidebar;
+        }
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.title = collapsed ? 'サイドバーを広げる' : 'サイドバーを折りたたむ';
+        // 折りたたみ中は項目名が見えないため、マウスを乗せたときに出す
+        document.querySelectorAll('nav[aria-label="共通ナビ"] a').forEach((link) => {
+            if (collapsed) {
+                link.title = link.textContent.trim();
+            } else {
+                link.removeAttribute('title');
+            }
+        });
+    };
+
+    apply(root.dataset.sidebar === 'collapsed');
+
+    toggle.addEventListener('click', () => {
+        const collapsed = root.dataset.sidebar !== 'collapsed';
+        apply(collapsed);
+        try {
+            if (collapsed) {
+                localStorage.setItem(SIDEBAR_STATE_KEY, 'collapsed');
+            } else {
+                localStorage.removeItem(SIDEBAR_STATE_KEY);
+            }
+        } catch {
+            // 保存できない環境（プライベートブラウズなど）では、この画面の中だけで切り替える
+        }
+    });
+}
 
 // 共通ナビの下の部分（resources/views/layouts/app.blade.php）。
 // メールアドレスは Blade に埋め込まず、ログインの情報から入れる（決定13）。

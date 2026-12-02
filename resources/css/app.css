@@ -23,7 +23,7 @@
 /* 共通ナビを折りたたんだとき（html の data-sidebar="collapsed"。resources/js/lib/nav.js）は、
    ロゴのアイコンだけの幅にする。nav-collapsed: は、折りたたみ中だけ効かせるクラスに付ける */
 :root[data-sidebar='collapsed'] {
-    --sidebar-width: 80px;
+    --sidebar-width: 56px;
 }
 
 @custom-variant nav-collapsed (&:where([data-sidebar='collapsed'] *));

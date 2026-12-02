@@ -133,10 +133,13 @@ class CompaniesCoreApiTest extends TestCase
         $this->assertDatabaseHas('ai_jobs', ['job_type' => '企業研究', 'status' => '未処理']);
         $this->assertDatabaseHas('ai_usage_logs', ['purpose' => '企業研究']);
 
-        // ジョブには企業の ID と ai_jobs の行の ID を、それぞれの引数に渡す
+        // ジョブには ai_job_id・company_id・user_id・usage_log_id を渡す（4.10 BG-01 の入力）
         $companyId = Company::query()->where('company_name', '株式会社サイボウズ')->value('id');
+        $usageLogId = DB::table('ai_usage_logs')->where('purpose', '企業研究')->value('id');
         Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $companyId
-            && $job->aiJobId === $response->json('data.job_id'));
+            && $job->aiJobId === $response->json('data.job_id')
+            && $job->userId === $this->userId
+            && $job->usageLogId === $usageLogId);
     }
 
     public function test_store_duplicate_returns_409_with_company_id(): void

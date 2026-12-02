@@ -19,13 +19,13 @@ const TYPE_LABELS = {
     free: '自由',
 };
 
-// 最初の設問の初期値（v0.2 4.4）。常に作る5つ。
+// 最初の設問の初期値（v0.2 4.4）。常に作る4つ。
+// 資格はマイページに書く内容のため、ES の設問には入れない（2026-12-02 の決定）。
 const ALWAYS_QUESTIONS = [
     { type: 'self_pr', question_text: '自己PRをご記入ください。', max_chars: 400 },
     { type: 'gakuchika', question_text: '学生時代に力を入れたことを教えてください。', max_chars: 400 },
     { type: 'strength_weakness', question_text: 'あなたの長所と短所を教えてください。', max_chars: 400 },
     { type: 'motivation', question_text: '当社を志望する理由を教えてください。', max_chars: 400 },
-    { type: 'qualification', question_text: '保有している資格を教えてください。', max_chars: 200 },
 ];
 
 // マイページに入力があるときだけ足す3つ（v0.2 4.4）。profileKey は API-15 の項目名。

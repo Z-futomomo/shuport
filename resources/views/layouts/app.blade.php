@@ -52,7 +52,8 @@
                 </svg>
                 <span class="text-[20px] nav-collapsed:sr-only">ShuPort</span>
             </button>
-            <nav aria-label="共通ナビ" class="flex-1 overflow-y-auto px-3 py-4">
+            {{-- 折りたたみ中は、ロゴのアイコンだけを出す（ナビの項目と下の部分は隠す） --}}
+            <nav aria-label="共通ナビ" class="flex-1 overflow-y-auto px-3 py-4 nav-collapsed:hidden">
                 <ul class="space-y-1">
                     @foreach ($navItems as $item)
                         @php $isCurrent = in_array($currentPage, $item['pages'], true); @endphp
@@ -62,7 +63,7 @@
                                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {{ $isCurrent ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600' }}">
                                     <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $item['icon'] !!}</svg>
                                 </span>
-                                <span class="min-w-0 truncate nav-collapsed:sr-only">{{ $item['label'] }}</span>
+                                <span class="min-w-0 truncate">{{ $item['label'] }}</span>
                             </a>
                         </li>
                     @endforeach
@@ -71,14 +72,14 @@
             {{-- 下の部分：利用者のメールアドレスとログアウト（ログアウトはナビの末尾。画面詳細設計書 v0.4 第2章）。
                  利用者のメールアドレスは埋め込まない。最初は固定のサンプルを出し、
                  画面の処理がログインの情報から本物に置き換える（resources/js/lib/nav.js） --}}
-            <div class="mx-3 flex shrink-0 items-center gap-2.5 border-t border-slate-200 px-1.5 py-4 nav-collapsed:flex-col nav-collapsed:px-0">
+            <div class="mx-3 flex shrink-0 items-center gap-2.5 border-t border-slate-200 px-1.5 py-4 nav-collapsed:hidden">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy text-white" aria-hidden="true">
                     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="8" r="4"></circle>
                         <path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"></path>
                     </svg>
                 </span>
-                <span id="nav-user-email" class="min-w-0 flex-1 truncate text-[13px] text-slate-700 nav-collapsed:sr-only">user@example.com</span>
+                <span id="nav-user-email" class="min-w-0 flex-1 truncate text-[13px] text-slate-700">user@example.com</span>
                 <button id="nav-logout" type="button" aria-label="ログアウト" title="ログアウト"
                     class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 outline-none transition hover:bg-slate-100 hover:text-navy focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60">
                     <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

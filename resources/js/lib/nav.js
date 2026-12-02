@@ -17,14 +17,6 @@ export function setupSidebarToggle() {
         }
         toggle.setAttribute('aria-expanded', String(!collapsed));
         toggle.title = collapsed ? 'サイドバーを広げる' : 'サイドバーを折りたたむ';
-        // 折りたたみ中は項目名が見えないため、マウスを乗せたときに出す
-        document.querySelectorAll('nav[aria-label="共通ナビ"] a').forEach((link) => {
-            if (collapsed) {
-                link.title = link.textContent.trim();
-            } else {
-                link.removeAttribute('title');
-            }
-        });
     };
 
     apply(root.dataset.sidebar === 'collapsed');

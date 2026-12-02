@@ -7,6 +7,15 @@
     <meta name="supabase-url" content="{{ config('supabase.url') }}">
     <meta name="supabase-anon-key" content="{{ config('supabase.anon_key') }}">
     <title>@yield('title', 'ShuPort') - ShuPort</title>
+    {{-- 共通ナビを折りたたんだ状態を、表示する前に反映する（画面を移るたびに広がって見えないように）。
+         切り替えは resources/js/lib/nav.js。キーは constants.js の SIDEBAR_STATE_KEY と同じ --}}
+    <script nonce="{{ Vite::cspNonce() }}">
+        try {
+            if (localStorage.getItem('shuport:sidebar') === 'collapsed') {
+                document.documentElement.dataset.sidebar = 'collapsed';
+            }
+        } catch (e) {}
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body data-page="@yield('page')">
@@ -32,16 +41,19 @@
         ];
     @endphp
     <div class="min-h-screen bg-slate-100">
-        {{-- 幅は画面の幅に対する割合（--sidebar-width。resources/css/app.css） --}}
-        <aside class="fixed inset-y-0 left-0 z-20 flex w-(--sidebar-width) flex-col border-r border-slate-200 bg-white">
-            <a href="{{ route('dashboard') }}" class="flex h-[72px] shrink-0 items-center gap-2.5 border-b border-slate-200 px-6 font-bold text-navy">
-                <svg viewBox="0 0 24 24" class="h-6 w-6 text-brand" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        {{-- 幅は画面の幅に対する割合（--sidebar-width。resources/css/app.css）。
+             ロゴ「ShuPort」を押すと、アイコンだけの幅に折りたたむ／広げる（2026-12-02 の指示。文書に記載なし） --}}
+        <aside id="app-sidebar" class="fixed inset-y-0 left-0 z-20 flex w-(--sidebar-width) flex-col overflow-x-hidden border-r border-slate-200 bg-white transition-[width] duration-200 nav-collapsed:bottom-auto nav-collapsed:border-r-0 nav-collapsed:bg-transparent">
+            <button id="nav-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" title="サイドバーを折りたたむ"
+                class="flex h-[72px] w-full shrink-0 cursor-pointer items-center gap-2.5 border-b border-slate-200 px-6 font-bold text-navy outline-none transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand nav-collapsed:justify-center nav-collapsed:border-b-0 nav-collapsed:px-0">
+                <svg viewBox="0 0 24 24" class="h-6 w-6 shrink-0 text-brand" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <circle cx="12" cy="12" r="9"></circle>
                     <path d="M8 13l2-5 6 3-2 5-6-3z"></path>
                 </svg>
-                <span class="text-[20px]">ShuPort</span>
-            </a>
-            <nav aria-label="共通ナビ" class="flex-1 overflow-y-auto px-3 py-4">
+                <span class="text-[20px] nav-collapsed:sr-only">ShuPort</span>
+            </button>
+            {{-- 折りたたみ中は、ロゴのアイコンだけを出す（ナビの項目と下の部分、サイドバーの白い背景と区切り線は隠す） --}}
+            <nav aria-label="共通ナビ" class="flex-1 overflow-y-auto px-3 py-4 nav-collapsed:hidden">
                 <ul class="space-y-1">
                     @foreach ($navItems as $item)
                         @php $isCurrent = in_array($currentPage, $item['pages'], true); @endphp
@@ -51,7 +63,7 @@
                                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg {{ $isCurrent ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600' }}">
                                     <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{!! $item['icon'] !!}</svg>
                                 </span>
-                                {{ $item['label'] }}
+                                <span class="min-w-0 truncate">{{ $item['label'] }}</span>
                             </a>
                         </li>
                     @endforeach
@@ -60,7 +72,7 @@
             {{-- 下の部分：利用者のメールアドレスとログアウト（ログアウトはナビの末尾。画面詳細設計書 v0.4 第2章）。
                  利用者のメールアドレスは埋め込まない。最初は固定のサンプルを出し、
                  画面の処理がログインの情報から本物に置き換える（resources/js/lib/nav.js） --}}
-            <div class="mx-3 flex shrink-0 items-center gap-2.5 border-t border-slate-200 px-1.5 py-4">
+            <div class="mx-3 flex shrink-0 items-center gap-2.5 border-t border-slate-200 px-1.5 py-4 nav-collapsed:hidden">
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy text-white" aria-hidden="true">
                     <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="8" r="4"></circle>
@@ -78,7 +90,7 @@
                 </button>
             </div>
         </aside>
-        <main class="ml-(--sidebar-width) min-h-screen px-7 py-6">
+        <main class="ml-(--sidebar-width) min-h-screen px-7 py-6 transition-[margin] duration-200">
             @yield('content')
         </main>
     </div>

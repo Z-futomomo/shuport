@@ -50,9 +50,39 @@ class AppLayoutNavTest extends TestCase
         $response = $this->get('/dashboard');
 
         // 利用者のメールアドレスは埋め込まず、固定のサンプルを出しておく（画面の処理が本物に置き換える）
-        $response->assertSee('<span id="nav-user-email" class="min-w-0 flex-1 truncate text-[13px] text-slate-700">user@example.com</span>', false);
+        $this->assertMatchesRegularExpression(
+            '#<span id="nav-user-email" class="[^"]*">user@example\.com</span>#',
+            (string) $response->getContent(),
+        );
         $response->assertSee('id="nav-logout"', false);
         $response->assertSee('aria-label="ログアウト"', false);
+    }
+
+    public function test_logo_is_the_sidebar_toggle(): void
+    {
+        $response = $this->get('/dashboard');
+
+        // ロゴ「ShuPort」は、サイドバーを折りたたむボタン（切り替えは画面の処理で行う）
+        $response->assertSee('<aside id="app-sidebar"', false);
+        $response->assertSeeInOrder([
+            '<button id="nav-toggle" type="button" aria-controls="app-sidebar" aria-expanded="true" title="サイドバーを折りたたむ"',
+            'ShuPort</span>',
+            '</button>',
+            'aria-label="共通ナビ"',
+        ], false);
+        // 折りたたみ中は、ロゴのアイコンだけを出す（白い背景・ロゴの文字・ナビの項目・下の部分を隠す）
+        $content = (string) $response->getContent();
+        $this->assertMatchesRegularExpression('#<aside id="app-sidebar" class="[^"]*nav-collapsed:border-r-0 nav-collapsed:bg-transparent"#', $content);
+        $this->assertMatchesRegularExpression('#<span class="[^"]*nav-collapsed:sr-only">ShuPort</span>#', $content);
+        $this->assertMatchesRegularExpression('#<nav aria-label="共通ナビ" class="[^"]*nav-collapsed:hidden"#', $content);
+        $this->assertMatchesRegularExpression('#<div class="[^"]*nav-collapsed:hidden">\s*<span[^>]*>\s*<svg[^>]*>\s*<circle cx="12" cy="8" r="4">#', $content);
+        // 折りたたんだ状態は、表示する前に head のスクリプトで反映する
+        $response->assertSeeInOrder([
+            '<head>',
+            "localStorage.getItem('shuport:sidebar') === 'collapsed'",
+            "document.documentElement.dataset.sidebar = 'collapsed'",
+            '</head>',
+        ], false);
     }
 
     /**

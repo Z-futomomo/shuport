@@ -5,8 +5,8 @@ import { COMPANY_CREATE_NOTICE_KEY } from '../lib/constants.js';
 // 新規（/entry-sheets/new）は API-08 で作成と生成開始を1回で行う。
 // 保存済みの ES は、取得 API-24、保存 API-25、AI生成 API-13、状態 API-11、PDF API-26、Excel API-27。
 // 項目の形は詳細設計書 v9 付録A A.4（API-18・24・25）に従う。
-// 企業を保存の前まで選び直せること、最大文字数を選ぶ形、ドラッグでの並べ替えは、
-// 2026-12-03 の指示で画像に合わせた（文書の改訂待ち）。
+// 企業を保存の前まで選び直せること、最大文字数を選ぶ形、ドラッグでの並べ替え、
+// 企業が未定でも ES名と設問を最初から出すことは、2026-12-03 の指示で画像に合わせた（文書の改訂待ち）。
 
 // 設問の種類（API の英語形 → 画面の表示名）
 const TYPE_LABELS = {
@@ -160,20 +160,6 @@ export default async function init() {
         document.getElementById('es-industry-line').hidden = !industry;
     }
 
-    // 企業が決まったら ES名と設問を出す（企業未定の入口では、それまで表示しない）
-    function revealForm() {
-        const form = document.getElementById('es-form');
-        const wasHidden = form.hidden;
-        document.getElementById('es-title-field').hidden = false;
-        form.hidden = false;
-        if (wasHidden) renderQuestions();
-    }
-
-    function hideForm() {
-        document.getElementById('es-title-field').hidden = true;
-        document.getElementById('es-form').hidden = true;
-    }
-
     // 保存した ES では、企業を表示だけにする
     function lockCompany(name, industry) {
         companyInput.disabled = false;
@@ -216,8 +202,8 @@ export default async function init() {
             state.companyName = company.company_name ?? '';
             showCompany(state.companyName, company.industry);
             close();
+            // 企業が決まったら AI生成を押せるようにする
             if (btnGenerate) btnGenerate.disabled = state.generating;
-            revealForm();
             if (changed) markDirty();
         };
 
@@ -783,20 +769,22 @@ export default async function init() {
             message.textContent = notice;
             message.hidden = false;
         }
-        // プロフィールと企業の一覧は並行して取り、揃ってから一度に表示する
+        // プロフィールと企業の一覧は並行して取り、揃ってから一度に表示する。
+        // 入口（共通ナビの「ES作成」・No.6 の「登録してESを作成」）にかかわらず、同じ画面を出す
         const companiesRequest = fetchInitial('/api/v1/companies').catch(() => null);
         const [profile, companiesData] = await Promise.all([fetchProfile(), companiesRequest]);
         state.questions = buildInitialQuestions(profile);
+        renderQuestions();
         if (!Array.isArray(companiesData)) {
-            hideForm();
+            companyId = null;
             showMessage('企業の一覧を取得できませんでした。再読み込みしてください');
             return;
         }
         if (companiesData.length === 0) {
             // 企業が0件のときは、欄の代わりに企業追加への案内を出す（v0.4 4.3）
+            companyId = null;
             document.getElementById('es-company-field').hidden = true;
             document.getElementById('es-company-empty').hidden = false;
-            hideForm();
             return;
         }
         setupCompanyCombobox(companiesData);
@@ -806,11 +794,8 @@ export default async function init() {
             state.companyName = preset.company_name ?? '';
             showCompany(state.companyName, preset.industry);
             if (btnGenerate) btnGenerate.disabled = false;
-            revealForm();
-            renderQuestions();
         } else {
             companyId = null;
-            hideForm();
         }
         return;
     }

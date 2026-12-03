@@ -55,17 +55,13 @@ class EntrySheetPageTest extends TestCase
         $response->assertSee('id="btn-add-question"', false);
     }
 
-    public function test_title_and_questions_are_hidden_until_a_company_is_chosen(): void
-    {
-        $content = (string) $this->get('/entry-sheets/new')->getContent();
-
-        $this->assertMatchesRegularExpression('#<div id="es-title-field"\s+hidden\s*>#', $content);
-        $this->assertMatchesRegularExpression('#<div id="es-form"\s+hidden\s*>#', $content);
-    }
-
-    public function test_title_and_questions_are_shown_when_the_company_is_given(): void
+    /**
+     * 入口にかかわらず、ES名と設問を最初から出す（企業が未定の共通ナビの「ES作成」も同じ。2026-12-03 の指示）。
+     */
+    public function test_title_and_questions_are_shown_for_every_entry(): void
     {
         $paths = [
+            '/entry-sheets/new',
             '/entry-sheets/new?company_id=00000000-0000-0000-0000-000000000001',
             '/entry-sheets/00000000-0000-0000-0000-000000000002',
         ];

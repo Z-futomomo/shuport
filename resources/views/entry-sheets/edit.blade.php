@@ -5,15 +5,14 @@
 
 @section('content')
     @php
-        // 共通ナビの「ES作成」から企業未定で開いたときは、企業を選ぶまで ES名と設問を表示しない（画面詳細「企業の選択」）
-        $companyUndecided = request()->routeIs('entry-sheets.create') && ! request()->query('company_id');
         $badge = 'rounded bg-brand-bg px-1.5 py-0.5 text-[11px] font-bold text-brand';
     @endphp
     {{-- No.7（画面詳細設計書「企業追加・ES作成・帳票」v0.4 第4章）。
          企業の一覧 API-18、取得 API-24、保存 API-25、AI生成 API-08・API-13、状態 API-11、
          PDF API-26、Excel API-27。処理は resources/js/screens/entry-sheet.js。
          企業を保存の前まで選び直せること、最大文字数の選び方、ドラッグでの並べ替え、
-         画面の下に固定したボタンは、2026-12-03 の指示で画像に合わせた（文書の改訂待ち） --}}
+         画面の下に固定したボタン、企業が未定でも ES名と設問を最初から出すことは、
+         2026-12-03 の指示で画像に合わせた（文書の改訂待ち） --}}
     <div class="mx-auto max-w-[960px] pb-28">
         <a href="{{ route('companies.index') }}" class="inline-flex items-center gap-1 text-sm text-slate-500 transition hover:text-navy">
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
@@ -24,7 +23,8 @@
         <div class="mt-6 grid gap-5 md:grid-cols-[280px_1fr]">
             <div>
                 <label for="es-company-input" class="flex items-center gap-2 text-sm font-bold text-navy">対象企業 <span class="{{ $badge }}">必須</span></label>
-                {{-- 自分が登録した企業から選ぶ（API-18）。保存した ES では変えられない --}}
+                {{-- 自分が登録した企業から選ぶ（API-18）。保存した ES では変えられない。
+                     企業が未定（共通ナビの「ES作成」）でも、ES名と設問は最初から出す --}}
                 <div id="es-company-field">
                     <div class="relative mt-2">
                         <input id="es-company-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="es-company-list" autocomplete="off" disabled
@@ -36,7 +36,7 @@
                 </div>
                 <p id="es-company-empty" class="mt-2 text-sm text-slate-500" hidden>企業がまだ登録されていません。先に<a href="{{ route('companies.create') }}" class="font-bold text-brand underline">企業追加</a>で登録してください。</p>
             </div>
-            <div id="es-title-field" @if ($companyUndecided) hidden @endif>
+            <div id="es-title-field">
                 <label for="es-title" class="flex items-center gap-2 text-sm font-bold text-navy">ES名 <span class="{{ $badge }}">必須</span></label>
                 <input id="es-title" type="text" placeholder="例：本選考、夏のインターンシップ"
                     class="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20">
@@ -46,7 +46,7 @@
 
         <p id="form-message" class="mt-4 rounded-xl border border-blue-200 bg-brand-bg px-4 py-3 text-sm text-navy" hidden></p>
 
-        <div id="es-form" @if ($companyUndecided) hidden @endif>
+        <div id="es-form">
             <div id="generate-progress" class="mt-4 rounded-xl border border-brand-light bg-brand-bg px-4 py-3" hidden>
                 <p id="progress-text" class="text-sm font-bold text-navy">AI生成を受け付けました</p>
                 <button id="btn-progress-dismiss" type="button" class="mt-2 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-600">研究を待たずに進める</button>

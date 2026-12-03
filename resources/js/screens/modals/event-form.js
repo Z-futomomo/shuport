@@ -1,6 +1,19 @@
 import { api } from '../../lib/api.js';
 import { EVENT_TYPES } from '../../lib/constants.js';
 
+// 企業の候補（API-18）は、同じ画面の中では最初の1回だけ取り、2回目からは使い回す。
+// 取るのに失敗したときは、次に開いたときにもう一度取る
+let companiesRequest = null;
+function loadCompanies() {
+    if (!companiesRequest) {
+        companiesRequest = api('/api/v1/companies').catch((err) => {
+            companiesRequest = null;
+            throw err;
+        });
+    }
+    return companiesRequest;
+}
+
 // M2 予定登録モーダル（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6.3・6.4）。
 // 登録は API-29、変更は API-30、削除は API-31。
 // 時間帯の重なりは、保存したうえで API が warnings に "overlap" を入れて返す
@@ -20,7 +33,7 @@ export function openEventForm({ event = null, date = null, onSaved = null, onOve
 
     // 企業の候補を API-18 で埋める（コンボボックスの候補）
     let companies = [];
-    api('/api/v1/companies')
+    loadCompanies()
         .then((data) => {
             companies = Array.isArray(data) ? data : [];
             const list = document.getElementById('event-company-list');

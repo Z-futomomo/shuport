@@ -118,6 +118,14 @@ export default async function init() {
         });
     }
 
+    // API-32 と同じ決まりで並べる（未完了を前、完了を後ろ。それぞれ期限の昇順）。
+    // 応答に created_at が無いため、同じ期限どうしは今の並びを保つ（sort は安定）
+    function sortLikeApi(tasks) {
+        return [...tasks].sort(
+            (a, b) => Number(a.is_done) - Number(b.is_done) || a.due_date.localeCompare(b.due_date),
+        );
+    }
+
     // 完了チェックの切り替えは API-34（全項目の置き換え）で送る
     list.addEventListener('change', async (e) => {
         const checkbox = e.target.closest('[data-toggle]');
@@ -125,20 +133,28 @@ export default async function init() {
         const id = checkbox.dataset.toggle;
         const task = current.find((t) => t.id === id);
         if (!task) return;
+        const next = checkbox.checked;
         try {
             await api(`/api/v1/tasks/${id}`, {
                 method: 'PUT',
                 body: {
                     title: task.title,
                     due_date: task.due_date,
-                    is_done: checkbox.checked,
+                    is_done: next,
                     company_id: task.company_id ?? null,
                 },
             });
         } catch {
-            // 失敗したら一覧を取り直して表示を実態に戻す
+            // 失敗したらチェックを元の状態に戻す（詳細設計書 第4章 No.9。取り直さない）
+            checkbox.checked = !next;
+            return;
         }
-        await load();
+        // 成功したら取り直さず、手元の一覧を直して表示し直す（絞り込みに合わなくなったものは外す）
+        task.is_done = next;
+        const kept = current.filter((t) =>
+            filter === 'open' ? !t.is_done : filter === 'done' ? t.is_done : true,
+        );
+        render(sortLikeApi(kept));
     });
 
     // 絞り込みボタンの選択状態をそろえる

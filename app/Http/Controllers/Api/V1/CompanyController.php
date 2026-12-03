@@ -191,9 +191,9 @@ class CompanyController extends Controller
             ]]);
         }
 
-        AiUsageGate::record($request->user()->id, (string) config('ai.gemini.model'), '最新トピックス再取得');
+        $usageLog = AiUsageGate::record($request->user()->id, (string) config('ai.gemini.model'), '最新トピックス再取得');
         $job = AiJobBase::createRecord('最新トピックス再取得', $company->id);
-        RefreshCompanyTopicsJob::dispatch($job->id);
+        RefreshCompanyTopicsJob::dispatch($job->id, $company->id, $request->user()->id, $usageLog->id);
 
         return response()->json(['data' => [
             'company_id' => $company->id,

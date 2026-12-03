@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\RefreshCompanyTopicsJob;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\Company;
@@ -279,6 +280,48 @@ class CompaniesCoreApiTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('data.topics_status', 'unavailable');
         $response->assertJsonPath('data.job_id', null);
+    }
+
+    public function test_topics_refresh_queues_job_with_inputs(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
+
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.topics_status', 'queued');
+        $this->assertDatabaseHas('ai_jobs', ['job_type' => '最新トピックス再取得', 'status' => '未処理']);
+
+        // ジョブには ai_job_id・company_id・user_id・usage_log_id を渡す（4.10 BG-02 の入力）
+        $usageLogId = DB::table('ai_usage_logs')->where('purpose', '最新トピックス再取得')->value('id');
+        Queue::assertPushed(RefreshCompanyTopicsJob::class, fn (RefreshCompanyTopicsJob $job): bool => $job->companyId === $company->id
+            && $job->aiJobId === $response->json('data.job_id')
+            && $job->userId === $this->userId
+            && $job->usageLogId === $usageLogId);
+    }
+
+    public function test_topics_refresh_at_research_limit_returns_429(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        for ($i = 0; $i < 20; $i++) {
+            DB::table('ai_usage_logs')->insert([
+                'id' => (string) Str::uuid(),
+                'user_id' => $this->userId,
+                'model_name' => 'test',
+                'used_at' => now('UTC'),
+                'purpose' => '企業研究',
+            ]);
+        }
+
+        $response = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
+
+        // UT-P02-03（R-P02-07）
+        $response->assertStatus(429);
+        $response->assertJsonPath('detail', '本日の企業研究の上限（20回）に達しました。明日以降に再実行できます');
+        Queue::assertNotPushed(RefreshCompanyTopicsJob::class);
     }
 
     public function test_destroy_deletes_own_company(): void

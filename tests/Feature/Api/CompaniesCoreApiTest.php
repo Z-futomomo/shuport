@@ -8,6 +8,7 @@ use App\Models\AiJob;
 use App\Models\Company;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -261,6 +262,19 @@ class CompaniesCoreApiTest extends TestCase
         $this->assertSame(1, AiJob::count());
     }
 
+    public function test_research_releases_company_lock(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        $this->postJson("/api/v1/companies/{$company->id}/research", [], $this->headers($this->userId))->assertStatus(202);
+
+        // 4.10 2.4 の research:{company_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('research:'.$company->id, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
     public function test_research_for_other_users_company_is_404(): void
     {
         $company = $this->makeCompany($this->otherUserId);
@@ -299,6 +313,32 @@ class CompaniesCoreApiTest extends TestCase
             && $job->aiJobId === $response->json('data.job_id')
             && $job->userId === $this->userId
             && $job->usageLogId === $usageLogId);
+    }
+
+    public function test_topics_refresh_returns_same_job_while_in_flight(): void
+    {
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+
+        $first = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
+        $first->assertStatus(202);
+
+        // SQLite の CURRENT_TIMESTAMP は UTC のため、作成時刻をアプリ時刻にそろえる
+        DB::table('ai_jobs')->update(['created_at' => now()]);
+
+        $second = $this->postJson("/api/v1/companies/{$company->id}/topics/refresh", [], $this->headers($this->userId));
+
+        // 決定25：処理中なら同じ job_id を 202 で返し、回数に数えない
+        $second->assertStatus(202);
+        $second->assertJsonPath('data.job_id', $first->json('data.job_id'));
+        $this->assertSame(1, AiJob::count());
+        $this->assertSame(1, DB::table('ai_usage_logs')->where('purpose', '最新トピックス再取得')->count());
+        Queue::assertPushed(RefreshCompanyTopicsJob::class, 1);
+
+        // topics:{company_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('topics:'.$company->id, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
     }
 
     public function test_topics_refresh_at_research_limit_returns_429(): void

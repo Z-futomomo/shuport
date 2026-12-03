@@ -4,7 +4,7 @@
 @section('page', 'companies')
 
 @section('content')
-    <div class="mx-auto max-w-[1120px]">
+    <div class="mx-auto max-w-280">
         <div class="mb-5 flex items-center justify-between">
             <div>
                 <h1 class="text-[22px] font-bold text-navy">企業一覧・選考状況管理</h1>
@@ -14,7 +14,7 @@
         </div>
 
         <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
-            <div class="grid grid-cols-2 items-end gap-5">
+            <div class="grid grid-cols-1 items-end gap-5 md:grid-cols-2">
                 <div>
                     <label for="company-search" class="mb-2 block text-xs font-bold text-slate-600">企業名で検索</label>
                     <div class="relative">
@@ -23,18 +23,15 @@
                     </div>
                 </div>
                 <div>
-                    <label for="status-filter" class="mb-2 block text-xs font-bold text-slate-600">選考ステータスで絞り込み</label>
-                    <select id="status-filter" class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
+                    <label for="company-status-filter" class="mb-2 block text-xs font-bold text-slate-600">選考ステータスで絞り込み</label>
+                    <select id="company-status-filter" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm outline-none focus:border-brand">
                         <option value="">すべて</option>
-                        <option value="検討中">検討中</option>
-                        <option value="エントリー済み">エントリー済み</option>
-                        <option value="書類選考中">書類選考中</option>
-                        <option value="一次面接">一次面接</option>
-                        <option value="二次面接">二次面接</option>
-                        <option value="最終面接">最終面接</option>
-                        <option value="内定">内定</option>
-                        <option value="お見送り">お見送り</option>
-                        <option value="辞退">辞退</option>
+                        @foreach ([
+                            '検討中', 'エントリー済み', '書類選考中', '一次面接',
+                            '二次面接', '最終面接', '内定', 'お見送り', '辞退',
+                        ] as $status)
+                            <option value="{{ $status }}">{{ $status }}</option>
+                        @endforeach
                     </select>
                 </div>
             </div>

@@ -23,7 +23,8 @@ class EntrySheetPageTest extends TestCase
         $response = $this->get('/entry-sheets/new');
 
         $response->assertOk();
-        $response->assertSee('ES作成・編集');
+        $response->assertSee('<title>ES作成 - ShuPort</title>', false);
+        $response->assertSee('text-navy">ES作成</h1>', false);
         $response->assertSee('<a href="'.route('companies.index').'"', false);
         $response->assertSeeInOrder([
             '対象企業',
@@ -35,6 +36,24 @@ class EntrySheetPageTest extends TestCase
         ], false);
         // 企業が0件のときの案内（基本設計書 v18 4.4 No.7）
         $response->assertSee('企業がまだ登録されていません。先に', false);
+    }
+
+    /**
+     * 見出しは、保存済みの ES（企業詳細モーダルの「編集する」から開く）だけ「ES編集」、
+     * ほかの入口は「ES作成」（2026-12-04 の指示）。
+     */
+    public function test_heading_is_es_edit_only_for_a_saved_entry_sheet(): void
+    {
+        foreach (['/entry-sheets/new', '/entry-sheets/new?company_id=00000000-0000-0000-0000-000000000001'] as $path) {
+            $this->get($path)->assertOk()
+                ->assertSee('text-navy">ES作成</h1>', false)
+                ->assertDontSee('text-navy">ES編集</h1>', false);
+        }
+
+        $this->get('/entry-sheets/00000000-0000-0000-0000-000000000002')->assertOk()
+            ->assertSee('<title>ES編集 - ShuPort</title>', false)
+            ->assertSee('text-navy">ES編集</h1>', false)
+            ->assertDontSee('text-navy">ES作成</h1>', false);
     }
 
     public function test_actions_are_in_the_fixed_bar_in_order(): void

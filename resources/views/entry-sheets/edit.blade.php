@@ -1,6 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'ES作成・編集')
+{{-- 見出しは、保存済みの ES（企業詳細モーダルの「編集する」から開く）だけ「ES編集」、
+     ほかの入口は「ES作成」（2026-12-04 の指示。文書の改訂待ち） --}}
+@php
+    $heading = request()->routeIs('entry-sheets.edit') ? 'ES編集' : 'ES作成';
+@endphp
+
+@section('title', $heading)
 @section('page', 'entry-sheet')
 
 @section('content')
@@ -18,7 +24,7 @@
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
             戻る
         </a>
-        <h1 class="mt-2 text-[22px] font-bold text-navy">ES作成・編集</h1>
+        <h1 class="mt-2 text-[22px] font-bold text-navy">{{ $heading }}</h1>
 
         <div class="mt-6 grid gap-5 md:grid-cols-[280px_1fr]">
             <div>

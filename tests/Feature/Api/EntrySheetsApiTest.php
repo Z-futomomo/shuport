@@ -9,6 +9,7 @@ use App\Models\EntrySheet;
 use App\Models\EsAnswer;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
@@ -367,6 +368,37 @@ class EntrySheetsApiTest extends TestCase
 
         $second = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
         $second->assertStatus(409);
+    }
+
+    public function test_generate_releases_entry_sheet_lock(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId))->assertStatus(202);
+
+        // 4.10 2.4 の es:gen:{entry_sheet_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('es:gen:'.$entrySheet->id, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
+    public function test_generate_while_entry_sheet_lock_is_held_returns_409(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        // 別のリクエストが同じ ES のロックを持っている状態（待ち時間の10秒より長く持たせる）
+        $held = Cache::lock('es:gen:'.$entrySheet->id, 60);
+        $this->assertTrue($held->get());
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
+        $held->release();
+
+        // ジョブを入れず、回数も数えない（4.10 2.4）
+        $response->assertStatus(409);
+        $response->assertJsonPath('detail', '同じESの生成ジョブが処理中です');
+        $this->assertSame(0, AiJob::count());
+        $this->assertSame(0, DB::table('ai_usage_logs')->count());
+        Queue::assertNothingPushed();
     }
 
     public function test_generate_passes_inputs_and_tone_to_job(): void

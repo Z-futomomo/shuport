@@ -16,8 +16,10 @@ use App\Models\User;
 use App\Support\Ai\GeminiApiService;
 use App\Support\AiUsageGate;
 use App\Support\ProblemDetails;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class EntrySheetController extends Controller
@@ -98,34 +100,42 @@ class EntrySheetController extends Controller
             return ProblemDetails::response(404, 'ESが見つかりません', $request);
         }
 
-        $inFlight = AiJob::query()
-            ->where('entry_sheet_id', $entrySheet->id)
-            ->where('job_type', 'ES生成')
-            ->whereIn('status', ['未処理', '生成中'])
-            ->where('created_at', '>=', now()->subMinutes(5))
-            ->exists();
+        // 同じ ES の二重投入を防ぐ（4.10 2.4）。確認から投入までをロックの中で行う。
+        // 取れないときは、ほかの受付が同じ ES のジョブを入れている途中なので、処理中と同じく 409 を返す
+        try {
+            return Cache::lock('es:gen:'.$entrySheet->id, 10)->block(10, function () use ($request, $user, $entrySheet): JsonResponse {
+                $inFlight = AiJob::query()
+                    ->where('entry_sheet_id', $entrySheet->id)
+                    ->where('job_type', 'ES生成')
+                    ->whereIn('status', ['未処理', '生成中'])
+                    ->where('created_at', '>=', now()->subMinutes(5))
+                    ->exists();
 
-        if ($inFlight) {
+                if ($inFlight) {
+                    return ProblemDetails::response(409, '同じESの生成ジョブが処理中です', $request);
+                }
+
+                if ($limitResponse = $this->generationLimitResponse($request, $user)) {
+                    return $limitResponse;
+                }
+
+                $company = $entrySheet->company;
+                $researchJobId = $this->startResearchIfNeeded($user, $company);
+                // tone は指定があればその値、なければ formal（SV 回答 2026-12-04）
+                $generationJob = $this->startGeneration($user, $company, $entrySheet, (string) ($request->input('tone') ?? 'formal'));
+
+                return response()->json(['data' => [
+                    'entry_sheet_id' => $entrySheet->id,
+                    'company_id' => $company->id,
+                    'generation_job_id' => $generationJob->id,
+                    'research_job_id' => $researchJobId,
+                    'status' => 'processing',
+                    'estimated_seconds' => 15,
+                ]], 202);
+            });
+        } catch (LockTimeoutException) {
             return ProblemDetails::response(409, '同じESの生成ジョブが処理中です', $request);
         }
-
-        if ($limitResponse = $this->generationLimitResponse($request, $user)) {
-            return $limitResponse;
-        }
-
-        $company = $entrySheet->company;
-        $researchJobId = $this->startResearchIfNeeded($user, $company);
-        // tone は指定があればその値、なければ formal（SV 回答 2026-12-04）
-        $generationJob = $this->startGeneration($user, $company, $entrySheet, (string) ($request->input('tone') ?? 'formal'));
-
-        return response()->json(['data' => [
-            'entry_sheet_id' => $entrySheet->id,
-            'company_id' => $company->id,
-            'generation_job_id' => $generationJob->id,
-            'research_job_id' => $researchJobId,
-            'status' => 'processing',
-            'estimated_seconds' => 15,
-        ]], 202);
     }
 
     /**

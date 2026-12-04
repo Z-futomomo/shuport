@@ -115,7 +115,8 @@ class EntrySheetController extends Controller
 
         $company = $entrySheet->company;
         $researchJobId = $this->startResearchIfNeeded($user, $company);
-        $generationJob = $this->startGeneration($user, $company, $entrySheet);
+        // tone は指定があればその値、なければ formal（SV 回答 2026-12-04）
+        $generationJob = $this->startGeneration($user, $company, $entrySheet, (string) ($request->input('tone') ?? 'formal'));
 
         return response()->json(['data' => [
             'entry_sheet_id' => $entrySheet->id,
@@ -303,14 +304,15 @@ class EntrySheetController extends Controller
     /**
      * AI生成の回数を記録し、ai_jobs 行を作って GenerateEsDraftJob を投入する。
      */
-    private function startGeneration(User $user, Company $company, EntrySheet $entrySheet): AiJob
+    private function startGeneration(User $user, Company $company, EntrySheet $entrySheet, string $tone = 'formal'): AiJob
     {
-        AiUsageGate::record($user->id, (string) config('ai.gemini.model'), 'ES生成');
+        $usageLog = AiUsageGate::record($user->id, (string) config('ai.gemini.model'), 'ES生成');
         // ai_jobs の行形状（DB定義書 v7 のチェック制約）: ES生成の行は company_id を
         // 持たず、entry_sheet_id のみで作る（企業は ES 経由で辿る）。company_id を入れると
         // 本番 DB のチェック違反で 500 になる（2026-12-01 本番検証で発見）。
         $job = AiJobBase::createRecord('ES生成', null, $entrySheet->id);
-        GenerateEsDraftJob::dispatch($job->id);
+        // 入力は 4.10 BG-03 の「2. 入力」のとおり（ai_job_id・entry_sheet_id・user_id・usage_log_id・tone）
+        GenerateEsDraftJob::dispatch($job->id, $entrySheet->id, $user->id, $usageLog->id, $tone);
 
         return $job;
     }

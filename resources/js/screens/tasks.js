@@ -28,7 +28,20 @@ export default async function init() {
         return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
     }
 
+    let loadSeq = 0;
+
+    // 読み込み中は、一覧の中に1行で示す（枠は先に出ている）
+    function renderLoading() {
+        list.replaceChildren();
+        const item = document.createElement('li');
+        item.className = 'py-6 text-center text-sm text-slate-500';
+        item.textContent = '読み込み中…';
+        list.append(item);
+    }
+
     async function load() {
+        const seq = ++loadSeq;
+        renderLoading();
         let tasks;
         try {
             if (filter === 'open') {
@@ -38,9 +51,10 @@ export default async function init() {
                 tasks = filter === 'done' ? all.filter((t) => t.is_done) : all;
             }
         } catch {
-            renderError();
+            if (seq === loadSeq) renderError();
             return;
         }
+        if (seq !== loadSeq) return; // 先に始めた読み込みの結果は捨てる
         render(tasks);
     }
 

@@ -59,7 +59,11 @@ function scheduleResearchPoll() {
     pollTimer = setTimeout(async () => {
         pollTimer = null;
         if (el('modal-company-detail').hidden || companyId === null) return;
-        await loadDetail(false);
+        try {
+            await loadDetail(false);
+        } catch {
+            return; // 取得に失敗したら、ポーリングは止める
+        }
         if (detail && (detail.research_status === 'queued' || detail.research_status === 'processing')) {
             scheduleResearchPoll();
         }
@@ -427,6 +431,19 @@ export async function openCompanyDetail(id) {
     modal.hidden = false;
     showError('');
     el('m1-research-message').hidden = true;
+    // 前の企業の内容が残らないよう、先に空にして「読み込み中」を出す
+    el('m1-company-name').textContent = '読み込み中…';
+    el('m1-industry').textContent = '';
+    el('m1-status-text').textContent = '';
+    el('m1-research-progress').hidden = true;
+    el('m1-research-empty').hidden = true;
+    el('m1-research-body').hidden = true;
+    el('m1-histories').replaceChildren();
+    el('m1-es-list').replaceChildren();
+    el('m1-es-detail').hidden = true;
+    el('m1-job-info').hidden = true;
+    el('m1-job-empty').hidden = true;
+    el('m1-loading').hidden = false;
     wire();
     switchTab('research');
     try {
@@ -438,7 +455,15 @@ export async function openCompanyDetail(id) {
     el('m1-login-demo-note').hidden = !isDemo;
     el('m1-login-form').hidden = isDemo;
     el('m1-delete-area').hidden = isDemo;
-    await loadDetail();
+    try {
+        await loadDetail();
+    } catch {
+        el('m1-loading').hidden = true;
+        el('m1-company-name').textContent = '';
+        showError('企業情報を読み込めませんでした。時間をおいて、もう一度開いてください');
+        return;
+    }
+    el('m1-loading').hidden = true;
     if (detail.research_status === 'queued' || detail.research_status === 'processing') {
         scheduleResearchPoll();
     }

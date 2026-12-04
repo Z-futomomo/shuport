@@ -21,14 +21,13 @@ const TYPE_LABELS = {
     free: '自由',
 };
 
-// 最初の設問の初期値（v0.4 4.4）。常に作る5つ。
-// 資格は常に入れる（基本設計書 v18 4.4 No.7。2026-12-03 の指示で a066f9c の変更を戻した）。
+// 最初の設問の初期値（v0.4 4.4）。常に作る4つ。
+// 資格は最初の設問に入れない（2026-12-02 の決定・2026-12-04 の指示。基本設計書 v18 4.4 No.7 は改訂待ち）。
 const ALWAYS_QUESTIONS = [
     { type: 'self_pr', question_text: '自己PRをご記入ください。', max_chars: 400 },
     { type: 'gakuchika', question_text: '学生時代に力を入れたことを教えてください。', max_chars: 400 },
     { type: 'strength_weakness', question_text: 'あなたの長所と短所を教えてください。', max_chars: 400 },
     { type: 'motivation', question_text: '当社を志望する理由を教えてください。', max_chars: 400 },
-    { type: 'qualification', question_text: '保有している資格を教えてください。', max_chars: 200 },
 ];
 
 // マイページに入力があるときだけ足す3つ（v0.4 4.4）。profileKey は API-15 の項目名。
@@ -418,7 +417,8 @@ export default async function init() {
                 draftBox.append(actions);
             } else {
                 draftBox.append(el('p', 'text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
-                // 資格は AI生成の対象外で、マイページの資格が写される（v0.4 4.4）
+                // 資格は AI生成の対象外で、マイページの資格が写される（v0.4 4.4）。
+                // 最初の設問には入れないが、前に作った ES に資格の設問が残っているときのために表示を残す
                 draftBox.append(
                     q.type === 'qualification'
                         ? el('p', 'mt-2 text-sm leading-relaxed text-slate-500 underline decoration-dotted underline-offset-4', DRAFT_EMPTY_QUALIFICATION)

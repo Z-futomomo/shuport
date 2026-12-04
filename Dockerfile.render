@@ -23,6 +23,12 @@ RUN sed -ri -s 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 RUN a2enmod rewrite
 RUN printf '<Directory /var/www/html/public>\n\tAllowOverride All\n</Directory>\n' >> /etc/apache2/apache2.conf
 
+# ビルド済みの JS・CSS・フォント（public/build/assets）に、ブラウザのキャッシュの設定を付ける。
+# ファイル名にハッシュが付くので、1年・immutable にする（HTML・API・manifest には付けない）。
+RUN a2enmod headers
+COPY docker/apache-static-cache.conf /etc/apache2/conf-available/apache-static-cache.conf
+RUN a2enconf apache-static-cache
+
 # Apache（prefork）のプロセスの数を絞る（DB の接続の数を抑えるため）
 COPY docker/apache-mpm-prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
 

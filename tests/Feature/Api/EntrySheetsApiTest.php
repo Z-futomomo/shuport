@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\GenerateEsDraftJob;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\EntrySheet;
@@ -179,6 +180,14 @@ class EntrySheetsApiTest extends TestCase
             && $job->aiJobId === $response->json('data.research_job_id')
             && $job->userId === $this->userId
             && $job->usageLogId === $usageLogId);
+
+        // ES生成のジョブには ai_job_id・entry_sheet_id・user_id・usage_log_id・tone を渡す（4.10 BG-03 の入力。API-08 は formal）
+        $generationUsageLogId = DB::table('ai_usage_logs')->where('purpose', 'ES生成')->value('id');
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->aiJobId === $response->json('data.generation_job_id')
+            && $job->entrySheetId === $response->json('data.entry_sheet_id')
+            && $job->userId === $this->userId
+            && $job->usageLogId === $generationUsageLogId
+            && $job->tone === 'formal');
     }
 
     public function test_store_for_other_users_company_is_404(): void
@@ -358,6 +367,31 @@ class EntrySheetsApiTest extends TestCase
 
         $second = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
         $second->assertStatus(409);
+    }
+
+    public function test_generate_passes_inputs_and_tone_to_job(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", ['tone' => 'confident'], $this->headers($this->userId));
+        $response->assertStatus(202);
+
+        // API-13 は tone の指定があればその値を渡す（SV 回答 2026-12-04）
+        $usageLogId = DB::table('ai_usage_logs')->where('purpose', 'ES生成')->value('id');
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->aiJobId === $response->json('data.generation_job_id')
+            && $job->entrySheetId === $entrySheet->id
+            && $job->userId === $this->userId
+            && $job->usageLogId === $usageLogId
+            && $job->tone === 'confident');
+    }
+
+    public function test_generate_without_tone_passes_formal(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId))->assertStatus(202);
+
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->tone === 'formal');
     }
 
     public function test_generate_at_generation_limit_returns_429(): void

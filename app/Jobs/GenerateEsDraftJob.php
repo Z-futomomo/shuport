@@ -291,9 +291,12 @@ class GenerateEsDraftJob extends AiJobBase
         $envelope = Prompt::envelope('generate_es_draft', $input);
 
         // サーバーが振った ID（es_group_id・question_id の UUID）は利用者のデータではなく、
-        // 数字の並びが電話番号・郵便番号の形に当たることがあるため、除いてから確かめる
-        $ids = [$input['es_group_id'], ...array_column($input['questions'], 'question_id')];
-        $masker->assertSafe(str_replace($ids, '', $envelope), $schoolNames, $loginSecrets);
+        // 数字の並びが電話番号・郵便番号の形に当たることがあるため、その欄だけを空にして確かめる。
+        // 利用者の入力は書き換えず、すべて検査する（SV 回答 2026-12-04）
+        $checked = $input;
+        $checked['es_group_id'] = '';
+        $checked['questions'] = array_map(fn (array $question): array => ['question_id' => ''] + $question, $input['questions']);
+        $masker->assertSafe(Prompt::envelope('generate_es_draft', $checked), $schoolNames, $loginSecrets);
 
         return $envelope;
     }

@@ -765,4 +765,26 @@ class GenerateEsDraftJobTest extends TestCase
         $this->assertSame('失敗', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
         $this->assertStringContainsString('pii_leak_blocked', $this->errorMessages());
     }
+
+    public function test_server_ids_are_excluded_only_from_their_own_fields(): void
+    {
+        // 検査から除くのはサーバーが振った ID の欄だけ。利用者の入力は、ID と同じ文字列を含んでいても書き換えずに検査する
+        $id = 'abcdef12-3abc-4def-8abc-def123abcdef';
+        DB::table('es_answers')->delete();
+        $this->addQuestion('motivation', '志望動機', '当社を志望する理由を教えてください。', 400, 1);
+        DB::table('es_answers')->update(['id' => $id]);
+        $this->questionIds['motivation'] = $id;
+        DB::table('company_login_infos')->insert([
+            'company_id' => $this->companyId,
+            'login_url' => "https://recruit.example.invalid/{$id}",
+        ]);
+        DB::table('user_profiles')->where('user_id', $this->userId)->update(['gakuchika' => "採用サイト https://recruit.example.invalid/{$id} を見た。"]);
+        Http::fake();
+
+        $this->runJob();
+
+        Http::assertNothingSent();
+        $this->assertSame('失敗', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+        $this->assertStringContainsString('pii_leak_blocked', $this->errorMessages());
+    }
 }

@@ -5,7 +5,8 @@ namespace App\Support\Ai;
 use App\Models\Company;
 
 /**
- * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）。
+ * P-01 企業研究の応答の検証（4.11 3.1.4 の JSON Schema と 3.1.5 の R-P01）と、
+ * P-02 最新トピックス再取得の応答の検証（4.11 3.2.3 の JSON Schema と 3.2.4 の R-P02。validateTopics）。
  * Schema の形を確かめたあと、アプリ側の規則で、ラベルの付け直し・要素の除外・
  * uncertain の付け直しを行う。保存してはいけない応答は InvalidAiResponseException を投げる。
  *
@@ -19,6 +20,8 @@ final class CompanyResearchValidator
     public const ANALYSIS_LABEL = 'AI分析情報';
 
     private const TOP_KEYS = ['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'meta'];
+
+    private const TOPICS_TOP_KEYS = ['latest_topics', 'sources', 'uncertain', 'meta'];
 
     private const TAG = '/\[(?:電話番号|学校名|住所|メールアドレス|郵便番号|URL\d+)\]/u';
 
@@ -88,6 +91,54 @@ final class CompanyResearchValidator
         }
 
         $data['interview_questions'] = $this->interviewQuestions($data['interview_questions']);
+        $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
+        $data['sources'] = $this->sources($data['sources']);
+
+        return ['result' => $data, 'warnings' => $this->warnings, 'excluded' => $this->excluded];
+    }
+
+    /**
+     * P-02 の応答の検証。R-P02-01（件数・文字数）は Schema の確認で失敗にし、
+     * R-P02-02（https）・03（未来の日付）は要素を除外し、R-P02-04（グラウンディング）は失敗にする。
+     * 置換タグ・個人情報の扱いは P-01 の最新トピックスと同じ。
+     *
+     * @param  array<string, mixed>  $data  AI の応答（JSON をデコードしたもの）
+     * @param  array<string, mixed>  $groundingMetadata  Gemini の groundingMetadata
+     * @return array{result: array<string, mixed>, warnings: list<string>, excluded: list<string>}
+     *
+     * @throws InvalidAiResponseException
+     */
+    public function validateTopics(array $data, array $groundingMetadata, string $todayJst): array
+    {
+        $this->errors = [];
+        $this->warnings = [];
+        $this->excluded = [];
+
+        if ($this->object($data, '', self::TOPICS_TOP_KEYS)) {
+            $this->topicsShape($data['latest_topics']);
+            $this->sourcesShape($data['sources']);
+            $this->metaShape($data['meta']);
+
+            if (! is_bool($data['uncertain'])) {
+                $this->errors[] = '/uncertain: must be a boolean';
+            }
+        }
+
+        if ($this->errors !== []) {
+            throw new InvalidAiResponseException('gemini_invalid_response', $this->errors);
+        }
+
+        /** @var array{latest_topics: list<array<string, mixed>>, sources: list<array<string, mixed>>, uncertain: bool, meta: array<string, mixed>} $data */
+
+        // R-P02-04：グラウンディングを使っていない応答・検索の記録が無い応答は保存しない
+        if (($data['meta']['grounded'] ?? null) !== true) {
+            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true']);
+        }
+
+        if (! $this->hasGrounding($groundingMetadata)) {
+            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
+        }
+
         $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
         $data['sources'] = $this->sources($data['sources']);
 
@@ -295,7 +346,14 @@ final class CompanyResearchValidator
             }
         }
 
-        foreach ($this->list($data['latest_topics'], '/latest_topics', 5) as $i => $item) {
+        $this->topicsShape($data['latest_topics']);
+        $this->sourcesShape($data['sources']);
+        $this->metaShape($data['meta']);
+    }
+
+    private function topicsShape(mixed $value): void
+    {
+        foreach ($this->list($value, '/latest_topics', 5) as $i => $item) {
             if ($this->object($item, "/latest_topics/{$i}", ['title', 'summary', 'published_at', 'url', 'source_name', 'label'])) {
                 /** @var array<string, mixed> $item */
                 $this->string($item['title'], "/latest_topics/{$i}/title", 200);
@@ -309,8 +367,11 @@ final class CompanyResearchValidator
                 }
             }
         }
+    }
 
-        foreach ($this->list($data['sources'], '/sources', 10) as $i => $item) {
+    private function sourcesShape(mixed $value): void
+    {
+        foreach ($this->list($value, '/sources', 10) as $i => $item) {
             if ($this->object($item, "/sources/{$i}", ['title', 'url', 'source_type'])) {
                 /** @var array<string, mixed> $item */
                 $this->string($item['title'], "/sources/{$i}/title", 200);
@@ -321,10 +382,13 @@ final class CompanyResearchValidator
                 }
             }
         }
+    }
 
-        if ($this->object($data['meta'], '/meta', ['provider', 'model', 'grounded', 'retrieved_at'])) {
+    private function metaShape(mixed $value): void
+    {
+        if ($this->object($value, '/meta', ['provider', 'model', 'grounded', 'retrieved_at'])) {
             /** @var array<string, mixed> $meta */
-            $meta = $data['meta'];
+            $meta = $value;
 
             if ($meta['provider'] !== 'gemini') {
                 $this->errors[] = '/meta/provider: must be "gemini"';

@@ -6,7 +6,7 @@ import { openCompanyDetail } from './modals/company-detail.js';
 export default async function init() {
     const tbody = document.getElementById('company-rows');
     const search = document.getElementById('company-search');
-    const statusFilter = document.getElementById('status-filter');
+    const statusFilter = document.getElementById('company-status-filter');
     const empty = document.getElementById('company-empty');
     let companies = [];
     let requestNumber = 0;
@@ -14,7 +14,7 @@ export default async function init() {
     const initialSearch = initialParams.get('search') ?? '';
     const initialStatus = initialParams.get('status') ?? '';
     search.value = initialSearch.slice(0, 100);
-    if (SELECTION_STATUSES.includes(initialStatus)) statusFilter.value = initialStatus;
+    statusFilter.value = SELECTION_STATUSES.includes(initialStatus) ? initialStatus : '';
 
     function formatDate(value) {
         if (!value) return '—';
@@ -107,7 +107,10 @@ export default async function init() {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => load().catch(showError), 250);
     });
-    statusFilter.addEventListener('change', () => load().catch(showError));
+
+    statusFilter.addEventListener('change', () => {
+        load().catch(showError);
+    });
 
     tbody.addEventListener('change', async (event) => {
         const select = event.target.closest('[data-status-select]');

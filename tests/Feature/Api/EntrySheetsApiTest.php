@@ -587,7 +587,7 @@ class EntrySheetsApiTest extends TestCase
                 'id' => (string) Str::uuid(),
                 'user_id' => $this->userId,
                 'model_name' => 'test',
-                'used_at' => now(),
+                'used_at' => now('UTC'),
                 'purpose' => '企業研究',
             ]);
         }

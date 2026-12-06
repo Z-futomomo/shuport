@@ -20,6 +20,7 @@
         </div>
 
         <p id="m1-error" hidden class="mt-4 rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-red-700"></p>
+        <p id="m1-loading" hidden class="mt-4 text-sm text-slate-500">読み込み中…</p>
 
         <div class="mt-4 flex gap-6 border-b border-slate-200">
             <button type="button" data-tab="research" class="m1-tab-btn border-b-2 border-transparent px-1 pb-2">①企業研究結果</button>

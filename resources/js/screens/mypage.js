@@ -16,12 +16,13 @@ const MAX_MONTH_YEAR = 2100;
 const TEXTAREA_AUTO_GROW_LIMIT = 500;
 
 const INPUT_CLS =
-    'mt-space-2 block h-control-height-sp w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
+    'mt-2 block h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm placeholder:text-slate-400 outline-none focus:border-brand disabled:cursor-not-allowed disabled:bg-slate-50';
 const MONTH_CONTROL_CLS =
-    'flex h-control-height-sp min-w-0 items-center justify-between rounded-md border border-border bg-bg-surface px-space-3 text-body font-normal text-text-primary focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:bg-bg-page md:h-control-height-pc';
+    'flex h-11 min-w-0 items-center justify-between rounded-xl border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-brand disabled:cursor-not-allowed disabled:bg-slate-50';
 const TEXTAREA_CLS =
-    'mt-space-2 block w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring';
-const ROW_CLS = 'grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2';
+    'mt-2 block w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm placeholder:text-slate-400 outline-none focus:border-brand';
+const ROW_CLS = 'grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2';
+const QUAL_ROW_CLS = 'flex flex-col items-end gap-2 rounded-xl bg-slate-50 p-3 sm:flex-row sm:gap-4';
 const monthPickerSync = new WeakMap();
 const autoResizeTextareas = new WeakSet();
 const textareaMaxHeightCache = new WeakMap();
@@ -40,7 +41,7 @@ function el(tag, attrs = {}) {
 function createChevron(className) {
     const chevron = el('span', {
         'aria-hidden': 'true',
-        class: `text-body font-normal text-text-muted ${className}`,
+        class: `text-sm font-normal text-slate-500 ${className}`,
     });
     chevron.textContent = '▾';
     return chevron;
@@ -123,9 +124,12 @@ function setMonthInputValue(input, value) {
 function initializeMonthPicker(input, labelText) {
     if (monthPickerSync.has(input)) return;
 
+    // Blade の初期行の legend はクラスがテストで固定されているため、見た目のクラスを実行時に足す
+    input.closest('fieldset')?.querySelector('legend')?.classList.add('text-xs', 'text-slate-600');
+
     bindMonthPickerDismissal();
 
-    const picker = el('div', { class: 'relative mt-space-2 flex w-full gap-space-2' });
+    const picker = el('div', { class: 'relative mt-2 flex w-full gap-2' });
     const yearButton = el('button', {
         type: 'button',
         'aria-haspopup': 'listbox',
@@ -139,12 +143,12 @@ function initializeMonthPicker(input, labelText) {
 
     const monthSelect = el('select', {
         'aria-label': `${labelText}の月を選択`,
-        class: `${MONTH_CONTROL_CLS} w-full appearance-none pr-space-8`,
+        class: `${MONTH_CONTROL_CLS} w-full appearance-none pr-8`,
     });
     const monthControl = el('div', { class: 'relative flex-1' });
     monthControl.append(
         monthSelect,
-        createChevron('pointer-events-none absolute right-space-3 top-1/2 -translate-y-1/2'),
+        createChevron('pointer-events-none absolute right-3 top-1/2 -translate-y-1/2'),
     );
     monthSelect.add(new Option('月を選択', ''));
     for (let month = 1; month <= 12; month += 1) {
@@ -158,7 +162,7 @@ function initializeMonthPicker(input, labelText) {
         id: listId,
         role: 'listbox',
         'aria-label': `${labelText}の年`,
-        class: 'absolute left-0 top-full z-20 mt-space-1 max-h-48 w-1/2 overflow-y-auto rounded-md border border-border bg-bg-surface shadow-md',
+        class: 'absolute left-0 top-full z-20 mt-1 max-h-48 w-1/2 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-md',
     });
     yearList.hidden = true;
 
@@ -172,7 +176,7 @@ function initializeMonthPicker(input, labelText) {
             role: 'option',
             tabindex: '-1',
             'aria-selected': 'false',
-            class: 'block w-full px-space-3 py-space-1 text-left text-body font-normal text-text-primary hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-focus-ring',
+            class: 'block w-full px-3 py-1 text-left text-sm font-normal hover:bg-brand-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand',
         });
         option.textContent = `${year}年`;
         option.dataset.year = String(year);
@@ -192,8 +196,8 @@ function initializeMonthPicker(input, labelText) {
         yearOptions.forEach(({ year, button }) => {
             const selected = year === selectedYear;
             button.setAttribute('aria-selected', String(selected));
-            button.classList.toggle('bg-selected-bg', selected);
-            button.classList.toggle('text-brand-main', selected);
+            button.classList.toggle('bg-brand-bg', selected);
+            button.classList.toggle('text-brand', selected);
         });
     }
 
@@ -292,7 +296,7 @@ function labeledInput(labelText, input) {
     if (input.type === 'month') {
         const fieldset = el('fieldset', { class: 'min-w-0' });
         const legend = el('legend', {
-            class: 'block text-caption font-bold text-text-secondary',
+            class: 'block text-xs font-bold text-slate-600',
         });
         legend.textContent = labelText;
         fieldset.append(legend, input);
@@ -301,17 +305,17 @@ function labeledInput(labelText, input) {
     }
 
     const wrap = el('div', { class: 'min-w-0' });
-    const label = el('label', { class: 'block text-caption font-bold text-text-secondary' });
+    const label = el('label', { class: 'block text-xs font-bold text-slate-600' });
     if (input.tagName === 'SELECT') {
         const inputId = input.id || `mypage-select-${++selectFieldId}`;
         input.id = inputId;
         label.setAttribute('for', inputId);
         label.textContent = labelText;
-        input.className = `${MONTH_CONTROL_CLS} w-full appearance-none pr-space-8`;
-        const control = el('div', { class: 'relative mt-space-2' });
+        input.className = `${MONTH_CONTROL_CLS} w-full appearance-none pr-8`;
+        const control = el('div', { class: 'relative mt-2' });
         control.append(
             input,
-            createChevron('pointer-events-none absolute right-space-3 top-1/2 -translate-y-1/2'),
+            createChevron('pointer-events-none absolute right-3 top-1/2 -translate-y-1/2'),
         );
         wrap.append(label, control);
         return wrap;
@@ -329,11 +333,11 @@ function profileRemoveButton(onRemove, label) {
     const button = el('button', {
         type: 'button',
         'aria-label': label,
-        class: 'group absolute right-space-2 top-space-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:opacity-60',
+        class: 'group absolute right-2 top-2 inline-flex h-10 w-10 items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-60',
     });
     const icon = el('span', {
         'aria-hidden': 'true',
-        class: 'inline-flex h-6 w-6 items-center justify-center rounded-full text-subheading font-bold leading-none text-text-muted transition-colors group-hover:bg-border group-focus-visible:bg-border',
+        class: 'inline-flex h-6 w-6 items-center justify-center rounded-full text-base font-bold leading-none text-slate-500 transition-colors group-hover:bg-slate-200 group-focus-visible:bg-slate-200',
     });
     icon.textContent = '×';
     button.append(icon);
@@ -362,6 +366,8 @@ let qualificationsState;
 export function initializeEducationRows(educations) {
     if (!educationRows) {
         const educationBox = document.getElementById('educations');
+        // Blade の初期行と入れ物はクラスがテストで固定されているため、共通の見た目クラスを実行時に足す
+        educationBox.classList.add('space-y-3');
         initializeMonthPickers(educationBox);
 
         function updateEducationButtons() {
@@ -437,6 +443,7 @@ export function initializeEducationRows(educations) {
         }
 
         const initialEducationRow = educationBox.querySelector('.education-row');
+        initialEducationRow?.classList.add(...ROW_CLS.split(' '));
         initialEducationRow?.querySelector('[aria-label="この学歴を削除"]').addEventListener('click', () => {
             removeEducationRow(initialEducationRow);
         });
@@ -469,6 +476,10 @@ export function initializeEducationRows(educations) {
 export function initializeQualifications(qualifications, hasQualifications) {
     if (!qualificationsState) {
         const qualificationBox = document.getElementById('qualifications');
+        // Blade の初期行はクラスがテストで固定されているため、共通の見た目クラスを実行時に足す
+        qualificationBox.querySelectorAll('.qualification-row').forEach((row) => {
+            row.classList.add(...QUAL_ROW_CLS.split(' '));
+        });
         const qualYes = document.getElementById('has-qual-yes');
         const qualNo = document.getElementById('has-qual-no');
         initializeMonthPickers(qualificationBox);
@@ -486,7 +497,7 @@ export function initializeQualifications(qualifications, hasQualifications) {
         }
 
         function addQualificationRow(item = {}) {
-            const row = el('div', { class: 'qualification-row relative flex flex-col items-end gap-space-2 rounded-md bg-bg-page p-space-3 sm:flex-row sm:gap-space-4' });
+            const row = el('div', { class: `qualification-row relative ${QUAL_ROW_CLS}` });
             const name = el('input', {
                 type: 'text',
                 maxlength: LIMITS.qualification,
@@ -575,16 +586,16 @@ export function initializeProfileTabs() {
         optionalTab.setAttribute('aria-selected', String(!isRequired));
         requiredPanel.hidden = !isRequired;
         optionalPanel.hidden = isRequired;
-        requiredTab.classList.toggle('border-brand-main', isRequired);
+        requiredTab.classList.toggle('border-brand', isRequired);
         requiredTab.classList.toggle('font-bold', isRequired);
-        requiredTab.classList.toggle('text-brand-main', isRequired);
+        requiredTab.classList.toggle('text-brand', isRequired);
         requiredTab.classList.toggle('border-transparent', !isRequired);
-        requiredTab.classList.toggle('text-text-muted', !isRequired);
-        optionalTab.classList.toggle('border-brand-main', !isRequired);
+        requiredTab.classList.toggle('text-slate-500', !isRequired);
+        optionalTab.classList.toggle('border-brand', !isRequired);
         optionalTab.classList.toggle('font-bold', !isRequired);
-        optionalTab.classList.toggle('text-brand-main', !isRequired);
+        optionalTab.classList.toggle('text-brand', !isRequired);
         optionalTab.classList.toggle('border-transparent', isRequired);
-        optionalTab.classList.toggle('text-text-muted', isRequired);
+        optionalTab.classList.toggle('text-slate-500', isRequired);
         if (!isRequired) {
             requestAnimationFrame(() => {
                 optionalPanel.querySelectorAll('textarea').forEach(resizeTextarea);
@@ -726,7 +737,7 @@ export default async function init() {
         textarea.value = profile[key] ?? '';
         textarea.maxLength = limit;
         initializeTextareaAutoResize(textarea);
-        const counter = el('span', { class: 'mt-1 block text-right text-caption text-text-muted' });
+        const counter = el('span', { class: 'mt-1 block text-right text-xs text-slate-500' });
         const updateCounter = () => {
             counter.textContent = `${countText(textarea.value)} / ${limit}字`;
         };

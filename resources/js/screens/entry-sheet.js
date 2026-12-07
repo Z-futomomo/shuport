@@ -389,12 +389,20 @@ export default async function init() {
             answerField.append(answerLabel, answerInput, count, countError);
 
             // AI の初案（最大文字数の判定対象にしない。v0.4 4.3）
-            const draftBox = el('div', 'flex flex-col rounded-xl border border-blue-100 bg-brand-bg px-4 py-3.5');
+            // 形は回答欄にそろえる（見出し・枠の形・文字数の位置）。色は青のままにして、入力欄と見分ける
+            const draftBox = el('div', 'flex flex-col');
+            draftBox.append(el('p', 'block text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
+            const draftBodyClass =
+                'mt-2 block min-h-[9.875rem] w-full flex-1 whitespace-pre-wrap break-words rounded-lg border border-blue-100 bg-brand-bg px-3.5 py-2.5 text-sm leading-relaxed';
+            // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）。初案が無いときは 0 を出す
+            const draftCount = el('p', 'mt-2 text-xs text-slate-500');
+            const updateDraftCount = () => {
+                draftCount.textContent = `${countPoints(q.ai_draft)} / ${Number(q.max_chars) || 0}文字`;
+            };
+            maxSelect.addEventListener('change', updateDraftCount);
+            updateDraftCount();
             if (q.ai_draft) {
-                draftBox.append(
-                    el('p', 'text-sm font-bold text-navy', `AIの初案（PDFには出力されません）（${countPoints(q.ai_draft)}文字）`),
-                    el('div', 'mt-2 flex-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700', q.ai_draft),
-                );
+                draftBox.append(el('div', `${draftBodyClass} text-slate-700`, q.ai_draft), draftCount);
                 const actions = el('div', 'mt-3 flex gap-2');
                 const btnAdopt = el('button', 'rounded-lg bg-navy px-3 py-1.5 text-xs font-bold text-white', '採用');
                 btnAdopt.type = 'button';
@@ -416,14 +424,14 @@ export default async function init() {
                 actions.append(btnAdopt, btnDiscard);
                 draftBox.append(actions);
             } else {
-                draftBox.append(el('p', 'text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
                 // 資格は AI生成の対象外で、マイページの資格が写される（v0.4 4.4）。
                 // 最初の設問には入れないが、前に作った ES に資格の設問が残っているときのために表示を残す
                 draftBox.append(
                     q.type === 'qualification'
-                        ? el('p', 'mt-2 text-sm leading-relaxed text-slate-500 underline decoration-dotted underline-offset-4', DRAFT_EMPTY_QUALIFICATION)
-                        : el('p', 'mt-2 text-sm leading-relaxed text-slate-500', DRAFT_EMPTY),
+                        ? el('p', `${draftBodyClass} text-slate-500 underline decoration-dotted underline-offset-4`, DRAFT_EMPTY_QUALIFICATION)
+                        : el('p', `${draftBodyClass} text-slate-500`, DRAFT_EMPTY),
                 );
+                draftBox.append(draftCount);
             }
             cols.append(answerField, draftBox);
             card.append(cols);

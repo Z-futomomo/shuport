@@ -394,14 +394,14 @@ export default async function init() {
             draftBox.append(el('p', 'block text-sm font-bold text-navy', 'AIの初案（PDFには出力されません）'));
             const draftBodyClass =
                 'mt-2 block min-h-[9.875rem] w-full flex-1 whitespace-pre-wrap break-words rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed';
+            // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）。初案が無いときは 0 を出す
+            const draftCount = el('p', 'mt-2 text-xs text-slate-500');
+            const updateDraftCount = () => {
+                draftCount.textContent = `${countPoints(q.ai_draft)} / ${Number(q.max_chars) || 0}文字`;
+            };
+            maxSelect.addEventListener('change', updateDraftCount);
+            updateDraftCount();
             if (q.ai_draft) {
-                // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）
-                const draftCount = el('p', 'mt-2 text-xs text-slate-500');
-                const updateDraftCount = () => {
-                    draftCount.textContent = `${countPoints(q.ai_draft)} / ${Number(q.max_chars) || 0}文字`;
-                };
-                maxSelect.addEventListener('change', updateDraftCount);
-                updateDraftCount();
                 draftBox.append(el('div', `${draftBodyClass} text-slate-800`, q.ai_draft), draftCount);
                 const actions = el('div', 'mt-3 flex gap-2');
                 const btnAdopt = el('button', 'rounded-lg bg-navy px-3 py-1.5 text-xs font-bold text-white', '採用');
@@ -431,6 +431,7 @@ export default async function init() {
                         ? el('p', `${draftBodyClass} text-slate-400 underline decoration-dotted underline-offset-4`, DRAFT_EMPTY_QUALIFICATION)
                         : el('p', `${draftBodyClass} text-slate-400`, DRAFT_EMPTY),
                 );
+                draftBox.append(draftCount);
             }
             cols.append(answerField, draftBox);
             card.append(cols);

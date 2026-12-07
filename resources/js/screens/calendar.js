@@ -81,8 +81,11 @@ export default async function init() {
 
     async function load() {
         const seq = (loadSeq += 1);
-        // 枠（年月・マス・一覧の「読み込み中」）を先に描き、予定は届いてから差し込む
+        // 枠（年月・マス・一覧の骨組み）を先に描き、予定は届いてから差し込む
         renderFrame();
+        // 読み込み中は全体を薄くして、読み込み中だと分かるようにする
+        grid.classList.add('is-loading-fade');
+        list.classList.add('is-loading-fade');
         const { start, end } = range();
         let failed = false;
         try {
@@ -92,6 +95,8 @@ export default async function init() {
             events = [];
         }
         if (seq !== loadSeq) return; // 先に始めた読み込みの結果は捨てる
+        grid.classList.remove('is-loading-fade');
+        list.classList.remove('is-loading-fade');
         if (failed) {
             list.replaceChildren(
                 el('li', '予定の読み込みに失敗しました。時間をおいて、もう一度開いてください', { class: 'py-3 text-sm text-red-700' }),
@@ -119,7 +124,14 @@ export default async function init() {
         if (btnMonth) btnMonth.className = seg(view === 'month');
         if (btnWeek) btnWeek.className = seg(view === 'week');
         renderGridSkeleton(start);
-        list.replaceChildren(el('li', '読み込み中…', { class: 'py-3 text-sm text-slate-500' }));
+        // 一覧は、読み込み中は骨組みを出す（「予定はありません」とは出さない）
+        const skeleton = document.createDocumentFragment();
+        for (let i = 0; i < 3; i += 1) {
+            const row = el('li', null, { class: 'py-2.5' });
+            row.append(el('div', null, { class: 'skeleton-bar h-4 w-2/3' }));
+            skeleton.append(row);
+        }
+        list.replaceChildren(skeleton);
     }
 
     function renderGridSkeleton(start) {

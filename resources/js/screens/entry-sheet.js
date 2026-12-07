@@ -395,10 +395,14 @@ export default async function init() {
             const draftBodyClass =
                 'mt-2 block min-h-[9.875rem] w-full flex-1 whitespace-pre-wrap break-words rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed';
             if (q.ai_draft) {
-                draftBox.append(
-                    el('div', `${draftBodyClass} text-slate-800`, q.ai_draft),
-                    el('p', 'mt-2 text-xs text-slate-500', `${countPoints(q.ai_draft)}文字`),
-                );
+                // 文字数は参考の表示。最大文字数を超えていても赤字にしない（v0.4 4.3）
+                const draftCount = el('p', 'mt-2 text-xs text-slate-500');
+                const updateDraftCount = () => {
+                    draftCount.textContent = `${countPoints(q.ai_draft)} / ${Number(q.max_chars) || 0}文字`;
+                };
+                maxSelect.addEventListener('change', updateDraftCount);
+                updateDraftCount();
+                draftBox.append(el('div', `${draftBodyClass} text-slate-800`, q.ai_draft), draftCount);
                 const actions = el('div', 'mt-3 flex gap-2');
                 const btnAdopt = el('button', 'rounded-lg bg-navy px-3 py-1.5 text-xs font-bold text-white', '採用');
                 btnAdopt.type = 'button';

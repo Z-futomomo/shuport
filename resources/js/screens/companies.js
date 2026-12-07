@@ -54,12 +54,12 @@ export default async function init() {
         tbody.replaceChildren();
         companies.forEach((company) => {
             const tr = document.createElement('tr');
-            tr.className = 'h-[68px] bg-white text-sm';
+            tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
             tr.innerHTML = `
-                <td class="px-5 font-bold text-slate-800">
-                    <button type="button" data-detail="${escapeHtml(company.id)}" class="text-left text-slate-800 hover:text-brand">${escapeHtml(company.company_name)}</button>
+                <td class="p-0 font-bold" data-detail="${escapeHtml(company.id)}">
+                    <button type="button" class="flex h-full w-full items-center px-5 text-left text-brand-light hover:text-brand">${escapeHtml(company.company_name)}</button>
                 </td>
-                <td class="px-3 text-brand-light">${escapeHtml(company.industry)}</td>
+                <td class="px-3 text-slate-800">${escapeHtml(company.industry)}</td>
                 <td class="px-3">
                     <select class="h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm" data-status-select="${escapeHtml(company.id)}" aria-label="選考ステータス">
                         ${SELECTION_STATUSES.map((status) => `<option value="${escapeHtml(status)}"${status === company.selection_status ? ' selected' : ''}>${escapeHtml(status)}</option>`).join('')}

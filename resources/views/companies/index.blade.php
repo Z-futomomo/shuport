@@ -39,7 +39,7 @@
             <div class="mt-5 overflow-x-auto rounded-xl border border-slate-200">
                 <table class="w-full table-fixed text-left">
                     <thead class="bg-slate-50">
-                        <tr class="h-12 text-xs text-slate-500">
+                        <tr class="h-12 divide-x divide-slate-100 text-xs text-slate-500">
                             <th class="w-[28%] px-5 font-bold">企業名</th>
                             <th class="w-[24%] px-3 font-bold">業界</th>
                             <th class="w-[24%] px-3 font-bold">選考ステータス</th>

@@ -711,39 +711,81 @@ export default async function init() {
         }
     });
 
-    btnPdf?.addEventListener('click', async () => {
+    // 出力の失敗の表示（詳細設計書 v9 第3章「共通 応募書類出力」、v0.4 4.7）。
+    // サーバーエラーと通信の失敗は決まった文言、それ以外（404 など）はサーバーが返した detail を出す。
+    // サーバーや通信から来た文言は、HTML として解釈させない（textContent で出す）。
+    // 501（未実装。API-27 ができるまで返る）は一時的な障害ではないため、サーバーの文言を出す
+    function showOutputError(err) {
+        const serverSide =
+            err?.network || !err?.status || (err.status >= 500 && err.status !== 501);
+        message.textContent = serverSide
+            ? 'しばらくしてから再度お試しください'
+            : err.message || '出力できませんでした';
+        message.hidden = false;
+    }
+
+    // 出力の途中（PDF の前の保存を含む）は、押したボタンを押せなくする。
+    // 終わったら、成功でも失敗でも元に戻す。もともと押せないボタンでは何もしない
+    async function whileBusy(button, task) {
+        if (button.disabled) return;
+        button.disabled = true;
+        try {
+            await task();
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    btnPdf?.addEventListener('click', () => {
         if (isNew) return;
         message.hidden = true;
-        try {
-            if (state.dirty) {
-                // 保存していない変更があるときは、保存してから出力する（v0.4 5.1）
-                if (!confirm('保存してから出力します')) return;
-                if (!validateInputs()) return;
-                await saveInternal();
+        whileBusy(btnPdf, async () => {
+            try {
+                if (state.dirty) {
+                    // 保存していない変更があるときは、保存してから出力する（v0.4 5.1）
+                    if (!confirm('保存してから出力します')) return;
+                    if (!validateInputs()) return;
+                    await saveInternal();
+                }
+                const { blob, filename } = await apiFile(`/api/v1/entry-sheets/${id}/pdf`);
+                // ファイル名はサーバーが返した名前を使う。無いときだけ、画面で同じ決まりの名前を作る
+                download(
+                    blob,
+                    filename ??
+                        safeFilename(`${state.companyName}_${titleInput.value.trim()}.pdf`),
+                );
+            } catch (err) {
+                showOutputError(err);
             }
-            const blob = await apiFile(`/api/v1/entry-sheets/${id}/pdf`);
-            download(blob, `${state.companyName}_${titleInput.value.trim()}.pdf`);
-        } catch (err) {
-            showMessage(err.message || '出力できませんでした');
-        }
+        });
     });
 
-    document.getElementById('btn-excel')?.addEventListener('click', async () => {
+    const btnExcel = document.getElementById('btn-excel');
+    btnExcel?.addEventListener('click', () => {
         message.hidden = true;
-        const profile = await fetchProfile();
-        const missing = missingForExcel(profile);
-        if (missing.length > 0) {
-            showMessage(
-                `マイページの${missing[0]}を入力してから、出力してください <a href="/mypage" class="font-bold underline">マイページを開く</a>`,
-            );
-            return;
-        }
-        try {
-            const blob = await apiFile('/api/v1/resume/excel');
-            download(blob, '履歴書.xlsx');
-        } catch (err) {
-            showMessage(err.message || '出力できませんでした');
-        }
+        whileBusy(btnExcel, async () => {
+            // マイページは押すたびに取り直す（別のタブで入力して戻ったときに、古い内容で止めないため）
+            let profile;
+            try {
+                profile = await api('/api/v1/profile');
+            } catch (err) {
+                showOutputError(err);
+                return;
+            }
+            const missing = missingForExcel(profile);
+            if (missing.length > 0) {
+                showMessage(
+                    `マイページの${missing[0]}を入力してから、出力してください <a href="/mypage" class="font-bold underline">マイページを開く</a>`,
+                );
+                return;
+            }
+            try {
+                const { blob, filename } = await apiFile('/api/v1/resume/excel');
+                download(blob, filename ?? '履歴書.xlsx');
+            } catch (err) {
+                showOutputError(err);
+            }
+        });
     });
 
     // 保存していない変更があるまま離れるときは確かめる（v0.4 4.7・第7章 #4）
@@ -803,10 +845,20 @@ export default async function init() {
     await load();
 }
 
+// サーバーと同じ決まりで、ファイル名に使えない文字（/ \ : * ? " < > | と制御文字）を「_」に置き換える
+function safeFilename(name) {
+    return name.replace(/[/\\:*?"<>|\u0000-\u001f\u007f]/g, '_');
+}
+
 function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
+    a.href = url;
     a.download = filename;
+    a.hidden = true;
+    // ページに足してからクリックし、URL は保存が始まった後に消す（すぐ消すと、保存が始まらないブラウザがある）
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

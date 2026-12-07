@@ -1,5 +1,18 @@
 import { api } from '../../lib/api.js';
 
+// 企業の候補（API-18）は、同じ画面の中では最初の1回だけ取り、2回目からは使い回す。
+// 取るのに失敗したときは、次に開いたときにもう一度取る
+let companiesRequest = null;
+function loadCompanies() {
+    if (!companiesRequest) {
+        companiesRequest = api('/api/v1/companies').catch((err) => {
+            companiesRequest = null;
+            throw err;
+        });
+    }
+    return companiesRequest;
+}
+
 // M3 タスク登録モーダル（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 7.3）。
 // 登録は API-33、変更は API-34（全項目の置き換え。is_done は編集前の値を保つ）。
 // タスクの削除は「作らない」決定のため、このモーダルに削除ボタンは置かない（API-42）。
@@ -13,7 +26,7 @@ export function openTaskForm({ task = null, onSaved = null } = {}) {
 
     // 企業紐付けの候補を API-18 で埋める
     const companySelect = document.getElementById('task-company');
-    api('/api/v1/companies')
+    loadCompanies()
         .then((data) => {
             const companies = Array.isArray(data) ? data : [];
             companySelect.replaceChildren();

@@ -84,14 +84,45 @@ export default async function init() {
         return element.innerHTML;
     }
 
+    // 読み込み中は、表の中に1行で示す（枠は先に出ている）
+    function renderLoading() {
+        empty.hidden = true;
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'px-5 py-10 text-center text-sm text-slate-500';
+        td.textContent = '読み込み中…';
+        tr.append(td);
+        tbody.replaceChildren(tr);
+    }
+
+    // 取得に失敗したときは、空の一覧と区別して表の中に示す
+    function renderLoadError() {
+        empty.hidden = true;
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 4;
+        td.className = 'px-5 py-10 text-center text-sm text-red-700';
+        td.textContent = '企業一覧の読み込みに失敗しました。時間をおいて、もう一度開いてください';
+        tr.append(td);
+        tbody.replaceChildren(tr);
+    }
+
     async function load() {
         const currentRequest = ++requestNumber;
+        renderLoading();
         const params = new URLSearchParams();
         const searchValue = search.value.trim();
         if (searchValue) params.set('search', searchValue);
         if (statusFilter.value) params.set('status', statusFilter.value);
 
-        const data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+        let data;
+        try {
+            data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+        } catch {
+            if (currentRequest === requestNumber) renderLoadError();
+            return;
+        }
         if (currentRequest !== requestNumber) return;
 
         companies = data ?? [];
@@ -105,11 +136,11 @@ export default async function init() {
     let searchTimer;
     search.addEventListener('input', () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => load().catch(showError), 250);
+        searchTimer = setTimeout(() => load(), 250);
     });
 
     statusFilter.addEventListener('change', () => {
-        load().catch(showError);
+        load();
     });
 
     tbody.addEventListener('change', async (event) => {
@@ -135,11 +166,9 @@ export default async function init() {
             select.disabled = false;
         }
 
-        try {
-            await load();
-        } catch (error) {
-            showError(error);
-        }
+        // 変更後は一覧を取り直さない。その企業の行だけが手元で直っている状態にする
+        // （取り直すと、絞り込み中は条件から外れた企業が消え、失敗すると一覧が空になるため。
+        // タスク一覧の完了切り替えと同じ方式）
     });
 
     tbody.addEventListener('click', (event) => {

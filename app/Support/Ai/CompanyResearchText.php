@@ -50,11 +50,11 @@ final class CompanyResearchText
 
     /**
      * 「タイトル（日付）」「概要」「出典：出典の名前 URL」の3行で1組。組の間は空行。
-     * 日付が無いときは、1行目をタイトルだけにする。
+     * 日付が無いときは、1行目をタイトルだけにする。P-02（最新トピックス再取得）の保存にも使う。
      *
      * @param  list<array{title: string, summary: string, published_at: ?string, url: string, source_name: string}>  $items
      */
-    private static function latestTopics(array $items): string
+    public static function latestTopics(array $items): string
     {
         return implode("\n\n", array_map(
             fn (array $item): string => $item['title'].($item['published_at'] !== null ? '（'.$item['published_at'].'）' : '')

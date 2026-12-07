@@ -16,8 +16,10 @@ use App\Models\User;
 use App\Support\Ai\GeminiApiService;
 use App\Support\AiUsageGate;
 use App\Support\ProblemDetails;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class EntrySheetController extends Controller
@@ -98,33 +100,42 @@ class EntrySheetController extends Controller
             return ProblemDetails::response(404, 'ESが見つかりません', $request);
         }
 
-        $inFlight = AiJob::query()
-            ->where('entry_sheet_id', $entrySheet->id)
-            ->where('job_type', 'ES生成')
-            ->whereIn('status', ['未処理', '生成中'])
-            ->where('created_at', '>=', now()->subMinutes(5))
-            ->exists();
+        // 同じ ES の二重投入を防ぐ（4.10 2.4）。確認から投入までをロックの中で行う。
+        // 取れないときは、ほかの受付が同じ ES のジョブを入れている途中なので、処理中と同じく 409 を返す
+        try {
+            return Cache::lock('es:gen:'.$entrySheet->id, 10)->block(10, function () use ($request, $user, $entrySheet): JsonResponse {
+                $inFlight = AiJob::query()
+                    ->where('entry_sheet_id', $entrySheet->id)
+                    ->where('job_type', 'ES生成')
+                    ->whereIn('status', ['未処理', '生成中'])
+                    ->where('created_at', '>=', now()->subMinutes(5))
+                    ->exists();
 
-        if ($inFlight) {
+                if ($inFlight) {
+                    return ProblemDetails::response(409, '同じESの生成ジョブが処理中です', $request);
+                }
+
+                if ($limitResponse = $this->generationLimitResponse($request, $user)) {
+                    return $limitResponse;
+                }
+
+                $company = $entrySheet->company;
+                $researchJobId = $this->startResearchIfNeeded($user, $company);
+                // tone は指定があればその値、なければ formal（SV 回答 2026-12-04）
+                $generationJob = $this->startGeneration($user, $company, $entrySheet, (string) ($request->input('tone') ?? 'formal'));
+
+                return response()->json(['data' => [
+                    'entry_sheet_id' => $entrySheet->id,
+                    'company_id' => $company->id,
+                    'generation_job_id' => $generationJob->id,
+                    'research_job_id' => $researchJobId,
+                    'status' => 'processing',
+                    'estimated_seconds' => 15,
+                ]], 202);
+            });
+        } catch (LockTimeoutException) {
             return ProblemDetails::response(409, '同じESの生成ジョブが処理中です', $request);
         }
-
-        if ($limitResponse = $this->generationLimitResponse($request, $user)) {
-            return $limitResponse;
-        }
-
-        $company = $entrySheet->company;
-        $researchJobId = $this->startResearchIfNeeded($user, $company);
-        $generationJob = $this->startGeneration($user, $company, $entrySheet);
-
-        return response()->json(['data' => [
-            'entry_sheet_id' => $entrySheet->id,
-            'company_id' => $company->id,
-            'generation_job_id' => $generationJob->id,
-            'research_job_id' => $researchJobId,
-            'status' => 'processing',
-            'estimated_seconds' => 15,
-        ]], 202);
     }
 
     /**
@@ -280,37 +291,80 @@ class EntrySheetController extends Controller
     }
 
     /**
-     * 対象企業に企業研究の結果がなければ、企業研究を開始して job_id を返す。
-     * 上限・メインAI不可のときは開始せず null（ES生成は研究なしで完走させる）。
+     * ES生成を始めるときの企業研究（4.10 2.5 のパターン。確かめる順は BG-01 の事前チェックのとおり。SV 回答 2026-12-04）。
+     * 返す research_job_id は、この受付に結びついた研究の行の ID。行が無いとき（パターン A・上限）だけ null。
+     * 同じ企業の二重投入を防ぐため、確認から投入までを research:{company_id} のロックの中で行う（4.10 2.4）。
      */
     private function startResearchIfNeeded(User $user, Company $company): ?string
     {
-        if ($company->research_generated_at !== null) {
-            return null;
+        try {
+            return Cache::lock('research:'.$company->id, 10)->block(10, function () use ($user, $company): ?string {
+                // ① 処理中の研究がある → パターン C（始めない・数えない。その行の ID を返す）
+                $inFlight = $this->inFlightResearch($company->id);
+
+                if ($inFlight !== null) {
+                    return $inFlight->id;
+                }
+
+                // ② 30日以内に完了した研究がある → パターン A（始めない・数えない）
+                $generatedAt = $company->fresh()?->research_generated_at;
+
+                if ($generatedAt !== null && $generatedAt->greaterThanOrEqualTo(now()->subDays(30))) {
+                    return null;
+                }
+
+                // ③ メインAIを使えない → パターン B-②（研究の行を「失敗」で作る。数えない）
+                if (! app(GeminiApiService::class)->isAvailable()) {
+                    $job = AiJobBase::createRecord('企業研究', $company->id);
+                    $job->update(['status' => '失敗', 'finished_at' => now()]);
+
+                    return $job->id;
+                }
+
+                // ④ 企業研究の上限 → 始めない（行も作らない・数えない）
+                if (! AiUsageGate::researchAllowed($user->id)) {
+                    return null;
+                }
+
+                // ⑤ パターン B-①：行を作って数え、BG-01 を BG-03 より先に投入する
+                $usageLog = AiUsageGate::record($user->id, (string) config('ai.gemini.model'), '企業研究');
+                $job = AiJobBase::createRecord('企業研究', $company->id);
+                ResearchCompanyJob::dispatch($job->id, $company->id, $user->id, $usageLog->id);
+
+                return $job->id;
+            });
+        } catch (LockTimeoutException) {
+            // ロックが取れないとき：処理中の研究があればパターン C、無ければ研究なしで ES生成だけ進める（SV 回答 2026-12-04）
+            return $this->inFlightResearch($company->id)?->id;
         }
+    }
 
-        if (! AiUsageGate::researchAllowed($user->id) || ! app(GeminiApiService::class)->isAvailable()) {
-            return null;
-        }
-
-        $usageLog = AiUsageGate::record($user->id, (string) config('ai.gemini.model'), '企業研究');
-        $job = AiJobBase::createRecord('企業研究', $company->id);
-        ResearchCompanyJob::dispatch($job->id, $company->id, $user->id, $usageLog->id);
-
-        return $job->id;
+    /**
+     * その企業の、処理中（未処理・生成中で5分以内）の企業研究の行。
+     */
+    private function inFlightResearch(string $companyId): ?AiJob
+    {
+        return AiJob::query()
+            ->where('company_id', $companyId)
+            ->where('job_type', '企業研究')
+            ->whereIn('status', ['未処理', '生成中'])
+            ->where('created_at', '>=', now()->subMinutes(5))
+            ->latest('created_at')
+            ->first();
     }
 
     /**
      * AI生成の回数を記録し、ai_jobs 行を作って GenerateEsDraftJob を投入する。
      */
-    private function startGeneration(User $user, Company $company, EntrySheet $entrySheet): AiJob
+    private function startGeneration(User $user, Company $company, EntrySheet $entrySheet, string $tone = 'formal'): AiJob
     {
-        AiUsageGate::record($user->id, (string) config('ai.gemini.model'), 'ES生成');
+        $usageLog = AiUsageGate::record($user->id, (string) config('ai.gemini.model'), 'ES生成');
         // ai_jobs の行形状（DB定義書 v7 のチェック制約）: ES生成の行は company_id を
         // 持たず、entry_sheet_id のみで作る（企業は ES 経由で辿る）。company_id を入れると
         // 本番 DB のチェック違反で 500 になる（2026-12-01 本番検証で発見）。
         $job = AiJobBase::createRecord('ES生成', null, $entrySheet->id);
-        GenerateEsDraftJob::dispatch($job->id);
+        // 入力は 4.10 BG-03 の「2. 入力」のとおり（ai_job_id・entry_sheet_id・user_id・usage_log_id・tone）
+        GenerateEsDraftJob::dispatch($job->id, $entrySheet->id, $user->id, $usageLog->id, $tone);
 
         return $job;
     }

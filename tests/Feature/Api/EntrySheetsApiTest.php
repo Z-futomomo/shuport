@@ -2,16 +2,19 @@
 
 namespace Tests\Feature\Api;
 
+use App\Jobs\GenerateEsDraftJob;
 use App\Jobs\ResearchCompanyJob;
 use App\Models\AiJob;
 use App\Models\EntrySheet;
 use App\Models\EsAnswer;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Mockery;
 use Tests\TestCase;
 
@@ -179,6 +182,14 @@ class EntrySheetsApiTest extends TestCase
             && $job->aiJobId === $response->json('data.research_job_id')
             && $job->userId === $this->userId
             && $job->usageLogId === $usageLogId);
+
+        // ES生成のジョブには ai_job_id・entry_sheet_id・user_id・usage_log_id・tone を渡す（4.10 BG-03 の入力。API-08 は formal）
+        $generationUsageLogId = DB::table('ai_usage_logs')->where('purpose', 'ES生成')->value('id');
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->aiJobId === $response->json('data.generation_job_id')
+            && $job->entrySheetId === $response->json('data.entry_sheet_id')
+            && $job->userId === $this->userId
+            && $job->usageLogId === $generationUsageLogId
+            && $job->tone === 'formal');
     }
 
     public function test_store_for_other_users_company_is_404(): void
@@ -358,6 +369,253 @@ class EntrySheetsApiTest extends TestCase
 
         $second = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
         $second->assertStatus(409);
+    }
+
+    public function test_generate_releases_entry_sheet_lock(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId))->assertStatus(202);
+
+        // 4.10 2.4 の es:gen:{entry_sheet_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('es:gen:'.$entrySheet->id, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
+    public function test_generate_while_entry_sheet_lock_is_held_returns_409(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        // 別のリクエストが同じ ES のロックを持っている状態（待ち時間の10秒より長く持たせる）
+        $held = Cache::lock('es:gen:'.$entrySheet->id, 60);
+        $this->assertTrue($held->get());
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
+        $held->release();
+
+        // ジョブを入れず、回数も数えない（4.10 2.4）
+        $response->assertStatus(409);
+        $response->assertJsonPath('detail', '同じESの生成ジョブが処理中です');
+        $this->assertSame(0, AiJob::count());
+        $this->assertSame(0, DB::table('ai_usage_logs')->count());
+        Queue::assertNothingPushed();
+    }
+
+    /**
+     * 処理中の企業研究の行を作る（未処理・今の時刻）。
+     */
+    private function insertResearchJob(string $status = '未処理'): string
+    {
+        $id = (string) Str::uuid();
+        DB::table('ai_jobs')->insert([
+            'id' => $id, 'job_type' => '企業研究', 'company_id' => $this->companyId,
+            'status' => $status, 'created_at' => now(),
+        ]);
+
+        return $id;
+    }
+
+    private function generateFor(EntrySheet $entrySheet): TestResponse
+    {
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
+        // 研究の状態にかかわらず、ES生成は受け付ける
+        $response->assertStatus(202);
+        $this->assertNotNull($response->json('data.generation_job_id'));
+
+        return $response;
+    }
+
+    private function researchUsageCount(): int
+    {
+        return DB::table('ai_usage_logs')->where('purpose', '企業研究')->count();
+    }
+
+    public function test_store_while_research_in_flight_reuses_it(): void
+    {
+        // UT-BG-09：API-07 の直後で研究が未処理のときに API-08 を呼ぶ → パターン C
+        $researchJobId = $this->insertResearchJob();
+
+        $response = $this->postJson('/api/v1/entry-sheets', $this->payload($this->companyId), $this->headers($this->userId));
+
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.research_job_id', $researchJobId);
+        $this->assertSame(1, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(0, $this->researchUsageCount());
+        Queue::assertNotPushed(ResearchCompanyJob::class);
+        Queue::assertPushed(GenerateEsDraftJob::class);
+    }
+
+    public function test_generate_while_research_in_flight_reuses_it_even_if_main_ai_unavailable(): void
+    {
+        // ① 処理中の研究が、③ メインAIが使えないより先（SV 回答 2026-12-04 の順）
+        $researchJobId = $this->insertResearchJob('生成中');
+        config(['ai.gemini.api_key' => '']);
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $response->assertJsonPath('data.research_job_id', $researchJobId);
+        $this->assertSame(1, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(0, $this->researchUsageCount());
+    }
+
+    public function test_generate_with_research_within_30_days_does_not_start_research(): void
+    {
+        // パターン A：始めない・数えない
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subDays(29)]);
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $response->assertJsonPath('data.research_job_id', null);
+        $this->assertSame(0, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(0, $this->researchUsageCount());
+        Queue::assertNotPushed(ResearchCompanyJob::class);
+    }
+
+    public function test_generate_with_research_older_than_30_days_starts_research(): void
+    {
+        // パターン B-①：30日を過ぎた研究は取り直す。行を作って数え、BG-01 を BG-03 より先に投入する
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subDays(31)]);
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $researchJobId = $response->json('data.research_job_id');
+        $this->assertNotNull($researchJobId);
+        $this->assertDatabaseHas('ai_jobs', ['id' => $researchJobId, 'job_type' => '企業研究', 'status' => '未処理']);
+        $this->assertSame(1, $this->researchUsageCount());
+
+        Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->aiJobId === $researchJobId);
+    }
+
+    public function test_generate_when_main_ai_unavailable_records_failed_research(): void
+    {
+        // パターン B-②：研究の行を「失敗」で作り、その行の ID を返す。数えない（SV 回答 2026-12-04）
+        config(['ai.gemini.api_key' => '']);
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $researchJobId = $response->json('data.research_job_id');
+        $this->assertNotNull($researchJobId);
+        $this->assertDatabaseHas('ai_jobs', ['id' => $researchJobId, 'job_type' => '企業研究', 'status' => '失敗']);
+        $this->assertNotNull(DB::table('ai_jobs')->where('id', $researchJobId)->value('finished_at'));
+        $this->assertSame(0, $this->researchUsageCount());
+        Queue::assertNotPushed(ResearchCompanyJob::class);
+    }
+
+    public function test_generate_when_main_ai_unavailable_at_research_limit_records_failed_research(): void
+    {
+        // ③ メインAIが使えないが、④ 企業研究の上限より先
+        config(['ai.gemini.api_key' => '']);
+        $this->fillResearchLimit();
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $response->json('data.research_job_id'), 'status' => '失敗']);
+        $this->assertSame(20, $this->researchUsageCount());
+    }
+
+    public function test_generate_at_research_limit_does_not_start_research(): void
+    {
+        // ④ 企業研究の上限：始めない（行も作らない・数えない）。ES生成は研究なしで進める
+        $this->fillResearchLimit();
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->generateFor($entrySheet);
+
+        $response->assertJsonPath('data.research_job_id', null);
+        $this->assertSame(0, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(20, $this->researchUsageCount());
+        Queue::assertNotPushed(ResearchCompanyJob::class);
+    }
+
+    public function test_generate_releases_research_lock(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $this->generateFor($entrySheet);
+
+        // 4.10 2.4 の research:{company_id} のロックは、応答の後に残さない
+        $lock = Cache::lock('research:'.$this->companyId, 10);
+        $this->assertTrue($lock->get());
+        $lock->release();
+    }
+
+    public function test_generate_while_research_lock_is_held_without_research_skips_research(): void
+    {
+        // ロックが取れず、処理中の研究も無い → 研究なしで ES生成だけ進める（SV 回答 2026-12-04）
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+        $held = Cache::lock('research:'.$this->companyId, 60);
+        $this->assertTrue($held->get());
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
+        $held->release();
+
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.research_job_id', null);
+        $this->assertSame(0, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(0, $this->researchUsageCount());
+        Queue::assertNotPushed(ResearchCompanyJob::class);
+        Queue::assertPushed(GenerateEsDraftJob::class);
+    }
+
+    public function test_generate_while_research_lock_is_held_with_research_in_flight_reuses_it(): void
+    {
+        // ロックが取れず、処理中の研究がある → パターン C
+        $researchJobId = $this->insertResearchJob();
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+        $held = Cache::lock('research:'.$this->companyId, 60);
+        $this->assertTrue($held->get());
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId));
+        $held->release();
+
+        $response->assertStatus(202);
+        $response->assertJsonPath('data.research_job_id', $researchJobId);
+        $this->assertSame(1, AiJob::query()->where('job_type', '企業研究')->count());
+        $this->assertSame(0, $this->researchUsageCount());
+    }
+
+    private function fillResearchLimit(): void
+    {
+        for ($i = 0; $i < 20; $i++) {
+            DB::table('ai_usage_logs')->insert([
+                'id' => (string) Str::uuid(),
+                'user_id' => $this->userId,
+                'model_name' => 'test',
+                'used_at' => now('UTC'),
+                'purpose' => '企業研究',
+            ]);
+        }
+    }
+
+    public function test_generate_passes_inputs_and_tone_to_job(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $response = $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", ['tone' => 'confident'], $this->headers($this->userId));
+        $response->assertStatus(202);
+
+        // API-13 は tone の指定があればその値を渡す（SV 回答 2026-12-04）
+        $usageLogId = DB::table('ai_usage_logs')->where('purpose', 'ES生成')->value('id');
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->aiJobId === $response->json('data.generation_job_id')
+            && $job->entrySheetId === $entrySheet->id
+            && $job->userId === $this->userId
+            && $job->usageLogId === $usageLogId
+            && $job->tone === 'confident');
+    }
+
+    public function test_generate_without_tone_passes_formal(): void
+    {
+        $entrySheet = EntrySheet::create(['company_id' => $this->companyId, 'title' => '下書きES']);
+
+        $this->postJson("/api/v1/entry-sheets/{$entrySheet->id}/generate", [], $this->headers($this->userId))->assertStatus(202);
+
+        Queue::assertPushed(GenerateEsDraftJob::class, fn (GenerateEsDraftJob $job): bool => $job->tone === 'formal');
     }
 
     public function test_generate_at_generation_limit_returns_429(): void

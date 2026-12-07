@@ -166,7 +166,9 @@ export default async function init() {
             select.disabled = false;
         }
 
-        await load();
+        // 変更後は一覧を取り直さない。その企業の行だけが手元で直っている状態にする
+        // （取り直すと、絞り込み中は条件から外れた企業が消え、失敗すると一覧が空になるため。
+        // タスク一覧の完了切り替えと同じ方式）
     });
 
     tbody.addEventListener('click', (event) => {

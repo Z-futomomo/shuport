@@ -48,7 +48,10 @@
             <p id="m1-research-message" hidden class="mt-4 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900"></p>
 
             <div id="m1-research-body" hidden>
-                <p class="rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900">AI推定情報・公式情報要確認</p>
+                <div class="flex justify-end">
+                    <button id="m1-btn-research-rerun" type="button" class="rounded-lg border border-navy px-4 py-1 text-navy">再実行</button>
+                </div>
+                <p class="mt-3 rounded-lg border border-amber-500 bg-amber-50 px-4 py-2 text-amber-900">AI推定情報・公式情報要確認</p>
 
                 <h3 class="mt-5 font-bold">事業概要</h3>
                 <div id="m1-research-overview" class="mt-1 whitespace-pre-wrap text-slate-700"></div>
@@ -120,7 +123,15 @@
 
         <section id="m1-tab-job" hidden class="mt-4">
             <p id="m1-job-empty" hidden class="text-slate-600">募集要項は登録されていません</p>
-            <div id="m1-job-info" class="whitespace-pre-wrap text-slate-700"></div>
+            <label for="m1-job-info" class="sr-only">募集要項・企業情報テキスト</label>
+            <textarea id="m1-job-info" rows="12" placeholder="募集要項や企業情報を貼り付けてください" aria-describedby="m1-job-error"
+                class="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none transition placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand-light/40"></textarea>
+            <p class="mt-1.5 text-right text-xs text-slate-500"><span id="m1-job-count">0</span> / 5,000字</p>
+            <p id="m1-job-error" class="mt-1.5 text-sm text-red-600" hidden></p>
+            <div class="mt-3 flex items-center gap-3">
+                <button id="m1-btn-job-save" type="button" class="rounded-lg bg-navy px-6 py-2 text-white">保存</button>
+                <p id="m1-job-message" hidden class="text-sm text-slate-700"></p>
+            </div>
         </section>
 
         <div class="mt-8 border-t border-slate-200 pt-4">

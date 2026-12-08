@@ -21,6 +21,7 @@ use App\Support\Ai\Prompt;
 use App\Support\ErrorRecorder;
 use App\Support\LoginInfoCipher;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -92,8 +93,12 @@ class ResearchCompanyJob extends AiJobBase
                 return;
             }
 
-            // 3. ほかのジョブが先に30日以内の研究を終えていれば、研究をせずに完了にする
-            if ($company->research_generated_at !== null && $company->research_generated_at->greaterThanOrEqualTo(now()->subDays(30))) {
+            // 3. このジョブを投入した後に、ほかのジョブが先に研究を終えていれば、研究をせずに完了にする。
+            //    30日以内かどうかでは判定しない（API-09 の「再実行」は30日以内でも研究する。4.10 3.1 処理の手順3。2026年12月8日 決定A-2）
+            $queuedAt = AiJob::query()->whereKey($this->aiJobId)->value('created_at');
+
+            if ($company->research_generated_at !== null && $queuedAt !== null
+                && $company->research_generated_at->greaterThan(Carbon::parse($queuedAt))) {
                 $this->markCompleted();
 
                 return;
@@ -266,14 +271,12 @@ class ResearchCompanyJob extends AiJobBase
             'topics_fetched_at' => now(),
         ];
 
-        // 研究全体の検索候補・出典は、最初の研究で入れ、以後は上書きしない（R-P01-16）
-        if ($company->search_suggestions_html === null) {
-            $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        }
-
-        if ($company->source_links === null) {
-            $columns['source_links'] = GroundingSources::sourceLinks($groundingMetadata);
-        }
+        // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする。
+        // トピックスの再取得分は、新しい研究のトピックスと合わないので消す（R-P01-16。2026年12月8日 決定A-5）
+        $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
+        $columns['source_links'] = GroundingSources::sourceLinks($groundingMetadata);
+        $columns['topics_search_suggestions_html'] = null;
+        $columns['topics_source_links'] = null;
 
         DB::transaction(function () use ($company, $columns, $model): void {
             $company->update($columns);

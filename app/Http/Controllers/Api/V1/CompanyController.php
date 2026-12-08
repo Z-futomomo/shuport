@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreCompanyRequest;
+use App\Http\Requests\Api\V1\UpdateJobInfoRequest;
 use App\Jobs\AiJobBase;
 use App\Jobs\RefreshCompanyTopicsJob;
 use App\Jobs\ResearchCompanyJob;
@@ -113,6 +114,7 @@ class CompanyController extends Controller
      * API-09 企業研究の開始・再実行（API定義書 v18 6.5）。
      * 他人の企業は 404。処理中の同じジョブがあれば 202 でその job_id を返す（決定25）。
      * 上限到達時は 429、メインAIが使えない場合は 200 で skipped_ai_unavailable を返す。
+     * 研究結果がある企業でも受け付け、30日以内の研究結果があっても作り直す（2026年12月8日 決定A-2）。
      */
     public function research(Request $request, string $companyId): JsonResponse
     {
@@ -533,6 +535,30 @@ class CompanyController extends Controller
 
         return response()->json(['data' => [
             'password' => $password,
+        ]]);
+    }
+
+    /**
+     * API-43 募集要項保存: ④タブで募集要項を貼り直す・削除する（2026年12月8日 決定B。詳細設計書 付録A への追記待ち）。
+     * job_info_text だけを置き換える。空文字・null・項目なしは null にして保存する（削除）。
+     * AI は呼ばず、企業研究も始めない（AI の回数制限に数えない）。体験用アカウントも使える。
+     * 他人の企業は 404。
+     */
+    public function updateJobInfo(UpdateJobInfoRequest $request, string $companyId): JsonResponse
+    {
+        $company = $this->ownCompany($request, $companyId);
+
+        if ($company instanceof JsonResponse) {
+            return $company;
+        }
+
+        $text = $request->validated('job_info_text');
+        $text = ($text === null || $text === '') ? null : $text;
+
+        $company->update(['job_info_text' => $text]);
+
+        return response()->json(['data' => [
+            'job_info_text' => $text,
         ]]);
     }
 

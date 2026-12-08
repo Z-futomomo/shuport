@@ -13,10 +13,8 @@
                 <span id="calendar-title" class="min-w-40 text-center text-base font-bold text-slate-800"></span>
                 <button id="btn-next-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">次へ</button>
                 <button id="btn-today" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">今日</button>
-                <span class="flex rounded-xl border border-slate-300 bg-white p-1">
-                    <button id="btn-view-month" type="button">月表示</button>
-                    <button id="btn-view-week" type="button">週表示</button>
-                </span>
+                <button id="btn-view-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">月表示</button>
+                <button id="btn-view-week" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">週表示</button>
                 <button id="btn-add-event" type="button" class="rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white shadow-sm">予定を登録</button>
             </div>
         </div>

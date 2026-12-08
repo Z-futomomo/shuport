@@ -117,8 +117,8 @@ export default async function init() {
         // 表示切替ボタンの選択状態（月表示・週表示）
         const seg = (active) =>
             active
-                ? 'rounded-lg bg-brand-bg px-3 py-1.5 text-sm font-bold text-navy'
-                : 'rounded-lg px-3 py-1.5 text-sm text-slate-500';
+                ? 'rounded-xl border border-slate-300 bg-brand-bg px-3 py-2 text-sm font-bold text-navy'
+                : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600';
         const btnMonth = document.getElementById('btn-view-month');
         const btnWeek = document.getElementById('btn-view-week');
         if (btnMonth) btnMonth.className = seg(view === 'month');

@@ -134,11 +134,11 @@ class ResearchCompanyJob extends AiJobBase
                 );
             }
         } catch (AiServiceException $e) {
-            $this->failWithReason($this->providerFailureCode($e), '外部サービス');
+            $this->failWithReason($this->providerFailureCode($e).$this->modelSuffix(), '外部サービス');
         } catch (InvalidAiResponseException $e) {
-            // 検証エラーの詳細（パスと理由）も理由コードに続けて error_logs に残す。
+            // 検証エラーの詳細（パスと理由）と、実際に使ったモデル名も理由コードに続けて error_logs に残す。
             // 理由コードだけでは切り分けられない失敗の原因を特定するため（API-11 の応答は変えない）
-            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : ''), '外部サービス');
+            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : '').$this->modelSuffix(), '外部サービス');
         } catch (PiiLeakBlockedException $e) {
             $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
         } catch (Throwable $e) {
@@ -304,6 +304,17 @@ class ResearchCompanyJob extends AiJobBase
     {
         $this->markFailed();
         ErrorRecorder::record(new RuntimeException($reason), $errorType, $this->location());
+    }
+
+    /**
+     * 失敗の記録に添える、実際に使ったモデル名（診断用）。
+     * GeminiApiService は呼び出しごとに config('ai.gemini.model') を読み、その値を応答の
+     * model にも入れているため、この値がそのまま実際に使ったモデル名になる。
+     * モデル名は秘密情報ではない（モデル ID は環境変数から読む前提の値。決定2）。
+     */
+    private function modelSuffix(): string
+    {
+        return ' (model: '.config('ai.gemini.model').')';
     }
 
     private function location(): string

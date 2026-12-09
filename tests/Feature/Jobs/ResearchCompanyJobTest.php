@@ -343,7 +343,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-04
         Http::assertSentCount(3);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('output_truncated: finish_reason: MAX_TOKENS');
+        $this->assertFailedWith('output_truncated: finish_reason: MAX_TOKENS (model: gemini-3.5-flash-lite)');
     }
 
     public function test_truncated_grounding_answer_fails(): void
@@ -353,7 +353,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->runJob();
 
         Http::assertSentCount(1);
-        $this->assertFailedWith('output_truncated');
+        $this->assertFailedWith('output_truncated (model: gemini-3.5-flash-lite)');
     }
 
     public function test_missing_grounding_fails_without_saving(): void
@@ -363,8 +363,26 @@ class ResearchCompanyJobTest extends TestCase
 
         $this->runJob();
 
-        // UT-P01-03（R-P01-09）。理由コードに検証エラーの詳細が続く
-        $this->assertFailedWith('grounded_unverified: groundingMetadata: no search entry point and no grounding chunks');
+        // UT-P01-03（R-P01-09）。理由コードに検証エラーの詳細とモデル名が続く。
+        // groundingMetadata 自体が無い場合は missing と記録される
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: missing (model: gemini-3.5-flash-lite)');
+    }
+
+    public function test_grounding_metadata_without_records_fails_with_present_detail(): void
+    {
+        // groundingMetadata はあるが検索の記録が無い場合は、無い場合（missing）と別の文言で記録される（診断用）
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $metadata = ['webSearchQueries' => ['株式会社サンプル精機']];
+        $this->fakeGemini([
+            $this->geminiBody($research, 'STOP', $metadata),
+            $this->geminiBody($research),
+            $this->geminiBody($research),
+        ]);
+
+        $this->runJob();
+
+        Http::assertSentCount(3);
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: present but no search entry point and no grounding chunks (groundingChunks=0, searchEntryPoint=なし) (model: gemini-3.5-flash-lite)');
     }
 
     public function test_meta_grounded_false_fails_with_its_own_detail(): void
@@ -383,7 +401,7 @@ class ResearchCompanyJobTest extends TestCase
         $this->runJob();
 
         Http::assertSentCount(3);
-        $this->assertFailedWith('grounded_unverified: /meta/grounded: must be true');
+        $this->assertFailedWith('grounded_unverified: /meta/grounded: must be true (groundingChunks=3, searchEntryPoint=あり) (model: gemini-3.5-flash-lite)');
     }
 
     public function test_quota_error_fails_without_retry_or_fallback(): void
@@ -395,7 +413,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-05（429）
         Http::assertSentCount(1);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_quota_or_cost_cap');
+        $this->assertFailedWith('gemini_quota_or_cost_cap (model: gemini-3.5-flash-lite)');
     }
 
     public function test_transient_error_is_retried_once_then_fails(): void
@@ -407,7 +425,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-05（503）
         Http::assertSentCount(2);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_transient_failure');
+        $this->assertFailedWith('gemini_transient_failure (model: gemini-3.5-flash-lite)');
     }
 
     public function test_forbidden_fails_closed(): void
@@ -419,7 +437,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-06
         Http::assertSentCount(1);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_configuration_error');
+        $this->assertFailedWith('gemini_configuration_error (model: gemini-3.5-flash-lite)');
     }
 
     public function test_login_secret_in_input_blocks_sending(): void

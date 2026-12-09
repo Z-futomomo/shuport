@@ -30,6 +30,8 @@ use Throwable;
  * BG-01 企業研究（4.10 3.1、4.11 3.1 の P-01）。
  * 検索連携（Google Search Grounding）の応答 → JSON Schema への整形、の2段で Gemini を呼ぶ
  * （4.11 第7章 No.5。1段目15秒・2段目10秒）。Workers AI には切り替えない。
+ * 1段目は文章（prose）で受ける。1段目に JSON の形を課すと検索が発火しないことを
+ * 実測で確かめたため（2026-12-09）。整形は2段目だけが担う。
  */
 class ResearchCompanyJob extends AiJobBase
 {
@@ -110,7 +112,7 @@ class ResearchCompanyJob extends AiJobBase
 
             // 5. 1段目：検索連携を付けて送る
             $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
-                Prompt::system('P-01', 'system.txt', 'schema.json'),
+                Prompt::system('P-01'),
                 $envelope,
                 ['timeout' => $timeout, 'grounding' => true] + self::PARAMETERS,
             ), self::GROUNDING_SECONDS);
@@ -213,7 +215,7 @@ class ResearchCompanyJob extends AiJobBase
                     throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
                 }
 
-                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst());
+                return $validator->validate($data, $companyName, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
             } catch (InvalidAiResponseException $e) {
                 $last = $e;
 

@@ -29,6 +29,7 @@ use Throwable;
  * BG-02 最新トピックス再取得（4.10 3.2、4.11 3.2 の P-02）。
  * BG-01 と同じく、検索連携（Google Search Grounding）の応答 → JSON Schema への整形、の2段で Gemini を呼ぶ
  * （1段目15秒・2段目10秒）。Workers AI には切り替えない。
+ * 1段目は文章（prose）で受ける（BG-01 と同じ理由。2026-12-09）。
  * 保存するのはトピックスの列だけで、研究全体の検索候補・出典は書き換えない（R-P02-06）。
  * 失敗したときは、それまでのトピックス・取得日時・トピックスの検索候補と出典を変えない（R-P02-05）。
  */
@@ -105,7 +106,7 @@ class RefreshCompanyTopicsJob extends AiJobBase
 
             // 4. 1段目：検索連携を付けて送る
             $grounded = $this->callGemini(fn (int $timeout): GeminiResponse => $gemini->generateContent(
-                Prompt::system('P-02', 'system.txt', 'schema.json'),
+                Prompt::system('P-02'),
                 $envelope,
                 ['timeout' => $timeout, 'grounding' => true] + self::PARAMETERS,
             ), self::GROUNDING_SECONDS);
@@ -236,7 +237,7 @@ class RefreshCompanyTopicsJob extends AiJobBase
                     throw new InvalidAiResponseException('gemini_invalid_response', ['/: not a JSON object']);
                 }
 
-                return $validator->validateTopics($data, $grounded->groundingMetadata, Prompt::todayJst());
+                return $validator->validateTopics($data, $grounded->groundingMetadata, Prompt::todayJst(), $grounded->model);
             } catch (InvalidAiResponseException $e) {
                 $last = $e;
 

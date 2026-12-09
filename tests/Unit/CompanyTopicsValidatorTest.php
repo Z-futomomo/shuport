@@ -134,6 +134,36 @@ class CompanyTopicsValidatorTest extends TestCase
         $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), []));
     }
 
+    public function test_meta_grounded_error_includes_grounding_counts(): void
+    {
+        // /meta/grounded で落ちた場合も、検索の記録の数が検証エラーに残る（診断用）
+        $data = $this->response();
+        $data['meta']['grounded'] = false;
+
+        $errors = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($data));
+        $this->assertSame(['/meta/grounded: must be true (groundingChunks=1, searchEntryPoint=なし)'], $errors);
+
+        $withEntryPoint = [
+            'searchEntryPoint' => ['renderedContent' => '<div>候補</div>'],
+            'groundingChunks' => [
+                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
+                ['web' => ['uri' => 'https://example.invalid/b', 'title' => 'b']],
+            ],
+        ];
+        $errors = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($data, $withEntryPoint));
+        $this->assertSame(['/meta/grounded: must be true (groundingChunks=2, searchEntryPoint=あり)'], $errors);
+    }
+
+    public function test_grounding_error_distinguishes_missing_from_present(): void
+    {
+        // groundingMetadata 自体が無い場合と、あるが検索の記録が無い場合で文言が分かれる（診断用）
+        $missing = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), []));
+        $this->assertSame(['groundingMetadata: missing'], $missing);
+
+        $present = $this->rejectedErrors('grounded_unverified', fn () => $this->validate($this->response(), ['webSearchQueries' => ['株式会社サンプル精機']]));
+        $this->assertSame(['groundingMetadata: present but no search entry point and no grounding chunks (groundingChunks=0, searchEntryPoint=なし)'], $present);
+    }
+
     public function test_personal_information_in_topic_is_discarded(): void
     {
         $data = $this->response();

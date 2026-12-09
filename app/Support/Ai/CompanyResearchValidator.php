@@ -67,12 +67,12 @@ final class CompanyResearchValidator
 
         // R-P01-08：グラウンディングを使っていない応答は保存しない
         if (($data['meta']['grounded'] ?? null) !== true) {
-            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true']);
+            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true ('.$this->groundingSummary($groundingMetadata).')']);
         }
 
         // R-P01-09：検索候補も引用もない
         if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
+            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
         }
 
         // R-P01-13：別の企業の研究結果を保存しない
@@ -132,11 +132,11 @@ final class CompanyResearchValidator
 
         // R-P02-04：グラウンディングを使っていない応答・検索の記録が無い応答は保存しない
         if (($data['meta']['grounded'] ?? null) !== true) {
-            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true']);
+            throw new InvalidAiResponseException('grounded_unverified', ['/meta/grounded: must be true ('.$this->groundingSummary($groundingMetadata).')']);
         }
 
         if (! $this->hasGrounding($groundingMetadata)) {
-            throw new InvalidAiResponseException('grounded_unverified', ['groundingMetadata: no search entry point and no grounding chunks']);
+            throw new InvalidAiResponseException('grounded_unverified', [$this->groundingError($groundingMetadata)]);
         }
 
         $data['latest_topics'] = $this->latestTopics($data['latest_topics'], $todayJst);
@@ -497,6 +497,36 @@ final class CompanyResearchValidator
 
         return (is_string($rendered) && trim($rendered) !== '')
             || (is_array($chunks) && $chunks !== []);
+    }
+
+    /**
+     * R-P01-09・R-P02-04 の検証エラーの文言。
+     * groundingMetadata 自体が応答に無いのか、あるが検索の記録が無いのかで文言を分け、
+     * error_logs の記録だけで失敗の段階を切り分けられるようにする（診断用）。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     */
+    private function groundingError(array $groundingMetadata): string
+    {
+        return $groundingMetadata === []
+            ? 'groundingMetadata: missing'
+            : 'groundingMetadata: present but no search entry point and no grounding chunks ('.$this->groundingSummary($groundingMetadata).')';
+    }
+
+    /**
+     * 検索の記録の概要（groundingChunks の件数と searchEntryPoint の有無）。
+     * 検証エラーの文言に含め、/meta/grounded で落ちた場合にも検索の記録が
+     * あったかどうかを error_logs から分かるようにする（診断用）。
+     *
+     * @param  array<string, mixed>  $groundingMetadata
+     */
+    private function groundingSummary(array $groundingMetadata): string
+    {
+        $chunks = $groundingMetadata['groundingChunks'] ?? null;
+        $rendered = $groundingMetadata['searchEntryPoint']['renderedContent'] ?? null;
+
+        return 'groundingChunks='.(is_array($chunks) ? count($chunks) : 0)
+            .', searchEntryPoint='.(is_string($rendered) && trim($rendered) !== '' ? 'あり' : 'なし');
     }
 
     private function exclude(string $message): void

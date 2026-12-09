@@ -13,9 +13,9 @@
                 <button id="btn-prev-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">前へ</button>
                 <span id="calendar-title" class="min-w-40 text-center text-base font-bold text-slate-800"></span>
                 <button id="btn-next-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">次へ</button>
-                <button id="btn-today" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">今日</button>
-                <button id="btn-view-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">月表示</button>
-                <button id="btn-view-week" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">週表示</button>
+                <button id="btn-today" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">今月</button>
+                <button id="btn-view-month" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">月</button>
+                <button id="btn-view-week" type="button" class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600">週</button>
             </div>
         </div>
         <p id="calendar-notice" class="mt-4 rounded-xl border border-orange-200 bg-orange-50 px-4 py-3 text-sm text-orange-800" hidden></p>
@@ -25,7 +25,7 @@
             </div>
             <section class="rounded-2xl border border-slate-200 bg-white px-5 py-5">
                 <h2 id="event-list-title" class="text-base font-bold text-slate-800">この月の予定</h2>
-                <ul id="event-list" class="mt-2 divide-y divide-slate-100"></ul>
+                <ul id="event-list" class="mt-2 max-h-[60vh] divide-y divide-slate-100 overflow-y-auto overscroll-contain"></ul>
             </section>
         </div>
     </div>

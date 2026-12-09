@@ -121,8 +121,12 @@ export default async function init() {
                 : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600';
         const btnMonth = document.getElementById('btn-view-month');
         const btnWeek = document.getElementById('btn-view-week');
+        const btnToday = document.getElementById('btn-today');
         if (btnMonth) btnMonth.className = seg(view === 'month');
         if (btnWeek) btnWeek.className = seg(view === 'week');
+        if (btnMonth) btnMonth.textContent = '月';
+        if (btnWeek) btnWeek.textContent = '週';
+        if (btnToday) btnToday.textContent = view === 'month' ? '今月' : '今週';
         renderGridSkeleton(start);
         // 一覧は、読み込み中は骨組みを出す（「予定はありません」とは出さない）
         const skeleton = document.createDocumentFragment();

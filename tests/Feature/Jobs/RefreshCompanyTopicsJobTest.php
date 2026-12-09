@@ -162,8 +162,15 @@ class RefreshCompanyTopicsJobTest extends TestCase
             ],
             'sources' => [['title' => '架空新聞', 'url' => 'https://example.invalid/news/3', 'source_type' => 'news']],
             'uncertain' => false,
-            'meta' => ['provider' => 'gemini', 'model' => 'gemini-3.5-flash-lite', 'grounded' => true, 'retrieved_at' => '2026-12-03T10:00:00+09:00'],
         ];
+    }
+
+    /**
+     * 1段目の答え（文章・prose。2026-12-09 からはこの形で受ける）。
+     */
+    private function prose(): string
+    {
+        return '新製品の発表：2026-11-20 に新製品を発表した。（出典：https://example.invalid/news/3）';
     }
 
     /**
@@ -241,25 +248,29 @@ class RefreshCompanyTopicsJobTest extends TestCase
     {
         $topics = json_encode($this->topics(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([
-            $this->geminiBody($topics, 'STOP', $this->grounding(), 100, 200),
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding(), 100, 200),
             $this->geminiBody($topics, 'STOP', null, 300, 400),
         ]);
 
         $this->runJob();
 
-        // 1段目は検索連携付き、2段目は Schema 指定。Workers AI には送らない
+        // 1段目は検索連携付きで文章（prose）を受け、2段目は Schema 指定。Workers AI には送らない
         Http::assertSentCount(2);
         $this->assertNoWorkersAi();
         $sent = Http::recorded();
         $first = json_decode($sent[0][0]->body(), true);
         $second = json_decode($sent[1][0]->body(), true);
         $this->assertSame([['google_search' => []]], $first['tools']);
-        $this->assertStringStartsWith('【共通・厳守】', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringStartsWith('あなたは日本の就職活動支援サービス「ShuPort」のニュース再取得AIである。', $first['systemInstruction']['parts'][0]['text']);
         $this->assertStringContainsString('ニュース再取得AI', $first['systemInstruction']['parts'][0]['text']);
         $this->assertStringContainsString('今日は 2026-12-03（日本時間）', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringContainsString('文章（prose）で返してください。JSON では返さないでください', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringNotContainsString('"$schema"', $first['systemInstruction']['parts'][0]['text']);
         $this->assertSame(4096, $first['generationConfig']['maxOutputTokens']);
         $this->assertArrayNotHasKey('tools', $second);
-        $this->assertSame(['latest_topics', 'sources', 'uncertain', 'meta'], $second['generationConfig']['responseJsonSchema']['required']);
+        $this->assertSame(['latest_topics', 'sources', 'uncertain'], $second['generationConfig']['responseJsonSchema']['required']);
+        // 2段目には、1段目の文章がそのまま渡る
+        $this->assertSame("# 1段目の答え\n".$this->prose(), $second['contents'][0]['parts'][0]['text']);
 
         // 入力は封筒で、今のトピックスの題名を添え、学校名はマスキングする（4.11 3.2.3）
         $envelope = json_decode($first['contents'][0]['parts'][0]['text'], true);
@@ -291,7 +302,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
     {
         DB::table('companies')->where('id', $this->companyId)->update(['research_latest_topics' => null]);
         $topics = json_encode($this->topics(), JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($topics, 'STOP', $this->grounding()), $this->geminiBody($topics)]);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($topics)]);
 
         $this->runJob();
 
@@ -305,7 +316,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
         $topics = $this->topics();
         $topics['latest_topics'][0]['url'] = 'http://example.invalid/news/3';
         $text = json_encode($topics, JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($text, 'STOP', $this->grounding()), $this->geminiBody($text)]);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
 
         $this->runJob();
 
@@ -318,7 +329,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
     {
         $topics = json_encode($this->topics(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([
-            $this->geminiBody($topics, 'STOP', $this->grounding()),
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding()),
             $this->geminiBody('not json'),
             $this->geminiBody($topics),
         ]);
@@ -363,7 +374,7 @@ class RefreshCompanyTopicsJobTest extends TestCase
     public function test_missing_grounding_fails_and_keeps_topics(): void
     {
         $topics = json_encode($this->topics(), JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($topics), $this->geminiBody($topics)]);
+        $this->fakeGemini([$this->geminiBody($this->prose()), $this->geminiBody($topics)]);
 
         $this->runJob();
 

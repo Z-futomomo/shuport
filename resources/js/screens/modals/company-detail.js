@@ -25,6 +25,9 @@ let loginLoadedFor = null;
 let pwFetched = false;
 let pwDirty = false;
 let isDemo = false;
+let jobDirty = false; // ④の募集要項に、保存していない変更があるか（2026年12月8日 決定B-2）
+const JOB_INFO_MAX = 5000;
+const countPoints = (text) => [...text].length; // サーバーの max:5000 と同じく、文字（コードポイント）で数える
 
 function el(id) {
     return document.getElementById(id);
@@ -120,18 +123,23 @@ function renderResearch() {
         });
         return;
     }
-    if (status === 'failed') {
+    const failed = status === 'failed';
+    if (failed) {
         empty.hidden = false;
         el('m1-research-empty-text').textContent = '企業研究を作成できませんでした（メインAIの復旧後に再実行できます）';
-        return;
     }
     if (!detail.research) {
-        empty.hidden = false;
-        el('m1-research-empty-text').textContent = '企業研究の結果はありません';
+        if (!failed) {
+            empty.hidden = false;
+            el('m1-research-empty-text').textContent = '企業研究の結果はありません';
+        }
         return;
     }
 
+    // 失敗したときも、前の研究結果があれば、失敗の表示の下に出す（2026年12月8日 決定A-4）。
+    // そのときは失敗の表示に「再実行」があるので、研究結果の側の「再実行」は出さない
     body.hidden = false;
+    el('m1-btn-research-rerun').hidden = failed;
     const r = detail.research;
     el('m1-research-overview').textContent = r.business_overview ?? '';
     el('m1-research-strengths').textContent = r.strengths ? `強み：${r.strengths}` : '';
@@ -178,8 +186,23 @@ function fillSources(frameId, listId, html, links) {
 
 function renderJob() {
     const has = !!(detail.job_info_text && detail.job_info_text.trim() !== '');
+    const input = el('m1-job-info');
     el('m1-job-empty').hidden = has;
-    el('m1-job-info').textContent = has ? detail.job_info_text : '';
+    input.hidden = false;
+    input.value = detail.job_info_text ?? '';
+    el('m1-job-count').textContent = String(countPoints(input.value));
+    el('m1-job-error').hidden = true;
+    el('m1-job-message').hidden = true;
+    jobDirty = false;
+}
+
+// 保存していない募集要項があるときに、閉じる・タブを切り替えてよいかを聞く（ui-ux-rules 1-2。決定B-2）
+function confirmDiscardJob() {
+    if (!jobDirty) return true;
+    if (!confirm('保存していない変更があります。変更を破棄しますか')) return false;
+    jobDirty = false;
+    if (detail) renderJob();
+    return true;
 }
 
 function renderEsList() {
@@ -264,6 +287,7 @@ function updateLoginOpenLink() {
 }
 
 function switchTab(name) {
+    if (name !== 'job' && !confirmDiscardJob()) return;
     ['research', 'login', 'es', 'job'].forEach((tab) => {
         el(`m1-tab-${tab}`).hidden = tab !== name;
     });
@@ -286,8 +310,52 @@ function wire() {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
     modal.querySelector('[data-close]').addEventListener('click', () => {
+        if (!confirmDiscardJob()) return;
         stopPolling();
         modal.hidden = true;
+    });
+
+    // ④の募集要項：文字数の表示と、保存していない変更の印
+    el('m1-job-info').addEventListener('input', () => {
+        jobDirty = true;
+        el('m1-job-count').textContent = String(countPoints(el('m1-job-info').value));
+        el('m1-job-message').hidden = true;
+    });
+
+    // ④の募集要項の保存（API-43。2026年12月8日 決定B）
+    el('m1-btn-job-save').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const text = el('m1-job-info').value.replace(/\r\n/g, '\n');
+        const error = el('m1-job-error');
+        const msg = el('m1-job-message');
+        error.hidden = true;
+        msg.hidden = true;
+        if (countPoints(text) > JOB_INFO_MAX) {
+            error.textContent = '5,000文字以内で入力してください'; // 基本設計書 4.5 No.10
+            error.hidden = false;
+            return;
+        }
+        const empty = text.trim() === '';
+        // 空にして保存すると削除になるので確認する（基本設計書 4.5 No.44）。もともと未登録なら確認しない
+        if (empty && detail?.job_info_text && !confirm('募集要項を削除しますか')) {
+            return;
+        }
+        btn.disabled = true;
+        try {
+            const res = await api(`/api/v1/companies/${companyId}/job-info`, {
+                method: 'PUT',
+                body: { job_info_text: empty ? null : text },
+            });
+            detail.job_info_text = res?.job_info_text ?? null;
+            renderJob();
+            msg.textContent = '募集要項を保存しました'; // 〔案〕
+            msg.hidden = false;
+        } catch (err) {
+            error.textContent = err.message;
+            error.hidden = false;
+        } finally {
+            btn.disabled = false;
+        }
     });
     // 「ES編集」は ES閲覧タブへ移る（2026-12-01 の決定変更）。
     // 新規作成の入口はサイドバーの「ES作成」に移った。
@@ -295,7 +363,12 @@ function wire() {
         switchTab('es');
     });
 
-    el('m1-btn-research').addEventListener('click', async (e) => {
+    // 企業研究の開始・作り直し（API-09）。研究結果がないときの「再実行」と、研究結果があるときの「再実行」の両方から呼ぶ
+    const onResearchClick = async (e) => {
+        // 研究結果があるときは、作り直す前に確認する（基本設計書 4.5 No.43。2026年12月8日 決定A-3）
+        if (detail?.research && !confirm('企業研究を作り直すと、今の結果は新しい結果に置き換わります。作り直しますか')) {
+            return;
+        }
         const btn = e.currentTarget;
         btn.disabled = true;
         el('m1-research-message').hidden = true;
@@ -306,15 +379,20 @@ function wire() {
                 scheduleResearchPoll();
             }
         } catch (err) {
-            // 上限（429）などの確定文言は帯で出す（画面レイアウト v18 の図の形）
+            // 上限（429）などの確定文言は帯で出す（画面レイアウト v18 の図の形）。
+            // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）
             const msg = el('m1-research-message');
             msg.textContent = err.message;
             msg.hidden = false;
-            el('m1-research-empty').hidden = false;
+            if (!detail?.research) {
+                el('m1-research-empty').hidden = false;
+            }
         } finally {
             btn.disabled = false;
         }
-    });
+    };
+    el('m1-btn-research').addEventListener('click', onResearchClick);
+    el('m1-btn-research-rerun').addEventListener('click', onResearchClick);
 
     el('m1-btn-topics').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
@@ -442,6 +520,7 @@ export async function openCompanyDetail(id) {
     el('m1-es-list').replaceChildren();
     el('m1-es-detail').hidden = true;
     el('m1-job-info').hidden = true;
+    jobDirty = false;
     el('m1-job-empty').hidden = true;
     el('m1-loading').hidden = false;
     wire();

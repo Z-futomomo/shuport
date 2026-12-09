@@ -7,6 +7,7 @@ use App\Support\Ai\CompanyResearchValidator;
 use App\Support\LoginInfoCipher;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -276,20 +277,25 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseCount('error_logs', 0);
     }
 
-    public function test_existing_research_sources_are_not_overwritten(): void
+    public function test_research_sources_are_replaced_and_topics_sources_cleared(): void
     {
         DB::table('companies')->where('id', $this->companyId)->update([
             'search_suggestions_html' => '<div>前の候補</div>',
             'source_links' => json_encode(['https://example.invalid/old']),
+            'topics_search_suggestions_html' => '<div>トピックスの候補</div>',
+            'topics_source_links' => json_encode(['https://example.invalid/topics']),
         ]);
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([$this->geminiBody($research, 'STOP', $this->grounding()), $this->geminiBody($research)]);
 
         $this->runJob();
 
-        // R-P01-16
-        $this->assertDatabaseHas('companies', ['id' => $this->companyId, 'search_suggestions_html' => '<div>前の候補</div>']);
-        $this->assertSame(['https://example.invalid/old'], json_decode((string) DB::table('companies')->where('id', $this->companyId)->value('source_links'), true));
+        // R-P01-16（2026年12月8日 決定A-5）：研究全体の検索候補・出典は今回の研究のものになり、トピックスの分は消える
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
+        $this->assertSame(['https://example.invalid/a'], json_decode((string) $company->source_links, true));
+        $this->assertNull($company->topics_search_suggestions_html);
+        $this->assertNull($company->topics_source_links);
     }
 
     public function test_excluded_items_are_logged_and_job_still_completes(): void
@@ -439,14 +445,57 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseCount('error_logs', 0);
     }
 
-    public function test_recent_research_completes_without_calling_ai(): void
+    public function test_research_finished_by_another_job_completes_without_calling_ai(): void
     {
-        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subDays(3)]);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()->subMinutes(2)]);
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subMinute()]);
         Http::fake();
 
         $this->runJob();
 
         Http::assertNothingSent();
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_research_within_30_days_is_redone(): void
+    {
+        // 決定A-2（単体テスト設計書 No.444）：30日以内の研究結果があっても、このジョブより前の研究なら作り直す
+        $previous = now()->subDays(3);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()]);
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => $previous]);
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($research, 'STOP', $this->grounding()), $this->geminiBody($research)]);
+
+        $this->runJob();
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'generativelanguage.googleapis.com'));
+        $generatedAt = DB::table('companies')->where('id', $this->companyId)->value('research_generated_at');
+        $this->assertTrue(Carbon::parse($generatedAt)->greaterThan($previous));
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_failed_redo_keeps_previous_research(): void
+    {
+        // 決定A-4：作り直しに失敗しても、前の研究結果・検索候補・出典は変えない
+        $previous = now()->subDays(3);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()]);
+        DB::table('companies')->where('id', $this->companyId)->update([
+            'research_business_overview' => '前の事業概要',
+            'research_generated_at' => $previous,
+            'search_suggestions_html' => '<div>前の候補</div>',
+            'source_links' => json_encode(['https://example.invalid/old']),
+        ]);
+        $this->fakeGemini([429]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '失敗']);
+        $this->assertDatabaseHas('companies', [
+            'id' => $this->companyId,
+            'research_business_overview' => '前の事業概要',
+            'research_generated_at' => $previous,
+            'search_suggestions_html' => '<div>前の候補</div>',
+        ]);
+        $this->assertSame(['https://example.invalid/old'], json_decode((string) DB::table('companies')->where('id', $this->companyId)->value('source_links'), true));
     }
 }

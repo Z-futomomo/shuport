@@ -128,6 +128,10 @@ function scheduleResearchPoll() {
         }
         if (detail && (detail.research_status === 'queued' || detail.research_status === 'processing')) {
             scheduleResearchPoll();
+        } else if (detail && !jobDirty) {
+            // 生成が終わったら、生成結果の募集要項を④タブにも反映する。
+            // 保存していない編集があるときは、その編集を優先して欄を触らない
+            renderJob();
         }
     }, 3000);
 }
@@ -136,6 +140,7 @@ async function loadDetail(all = true) {
     detail = await api(`/api/v1/companies/${companyId}`);
     renderHeader();
     renderResearch();
+    applyProgress('m1-job');
     renderHistories();
     if (all) {
         renderEsList();
@@ -668,15 +673,23 @@ function wire() {
             btn.disabled = false;
         }
     });
-    // 企業研究の開始・作り直し（API-09）。研究結果がないときの「再実行」と、研究結果があるときの「再実行」の両方から呼ぶ
+    // 企業研究の開始・作り直し（API-09）。企業研究タブの「再実行」と、募集要項タブの「企業研究で生成」の両方から呼ぶ
     const onResearchClick = async (e) => {
-        // 研究結果があるときは、作り直す前に確認する（基本設計書 4.5 No.43。2026年12月8日 決定A-3）
-        if (detail?.research && !confirm('企業研究を作り直すと、今の結果は新しい結果に置き換わります。作り直しますか')) {
-            return;
+        // 作り直す前に確認する。研究結果があるとき（基本設計書 4.5 No.43。2026年12月8日 決定A-3）と、
+        // 募集要項があるとき（生成結果で置き換わるため。2026-12-10 の決定）
+        const hasResearch = !!detail?.research;
+        const hasJob = !!(detail?.job_info_text && detail.job_info_text.trim() !== '');
+        if (hasResearch && hasJob) {
+            if (!confirm('企業研究を作り直すと、今の研究結果と募集要項は新しい結果に置き換わります。作り直しますか')) return;
+        } else if (hasResearch) {
+            if (!confirm('企業研究を作り直すと、今の結果は新しい結果に置き換わります。作り直しますか')) return;
+        } else if (hasJob) {
+            if (!confirm('企業研究を生成すると、今の募集要項は生成結果に置き換わります。生成しますか')) return;
         }
         const btn = e.currentTarget;
         btn.disabled = true;
         el('m1-research-message').hidden = true;
+        el('m1-job-error').hidden = true;
         try {
             await api(`/api/v1/companies/${companyId}/research`, { method: 'POST' });
             await loadDetail();
@@ -685,10 +698,14 @@ function wire() {
             }
         } catch (err) {
             // 上限（429）などの確定文言は帯で出す（画面レイアウト v18 の図の形）。
-            // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）
+            // 研究結果があるときは、研究結果を出したままにする（研究結果は変わらない）。
+            // 募集要項タブから始めたときにも分かるよう、④のエラー欄にも同じ文言を出す
             const msg = el('m1-research-message');
             msg.textContent = err.message;
             msg.hidden = false;
+            const jobError = el('m1-job-error');
+            jobError.textContent = err.message;
+            jobError.hidden = false;
             if (!detail?.research) {
                 el('m1-research-empty').hidden = false;
             }
@@ -698,6 +715,7 @@ function wire() {
     };
     el('m1-btn-research').addEventListener('click', onResearchClick);
     el('m1-btn-research-rerun').addEventListener('click', onResearchClick);
+    el('m1-btn-job-research').addEventListener('click', onResearchClick);
 
     el('m1-btn-topics').addEventListener('click', async (e) => {
         const btn = e.currentTarget;
@@ -849,6 +867,7 @@ export async function openCompanyDetail(id) {
     el('m1-industry').textContent = '';
     el('m1-status-text').textContent = '';
     el('m1-research-progress').hidden = true;
+    el('m1-job-progress').hidden = true;
     el('m1-research-empty').hidden = true;
     el('m1-research-body').hidden = true;
     el('m1-histories').replaceChildren();

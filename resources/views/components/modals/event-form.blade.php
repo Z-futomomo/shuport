@@ -9,7 +9,9 @@
         <p id="event-form-error" class="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" hidden></p>
         <form id="event-form" class="mt-4">
             <div>
-                <label for="event-title" class="mb-2 block text-xs font-bold text-slate-600">タイトル</label>
+                <label for="event-title" class="mb-2 block text-xs font-bold text-slate-600">
+                    タイトル <span class="text-red-600" aria-hidden="true">*</span> <span class="font-normal text-slate-500">（必須）</span>
+                </label>
                 <input id="event-title" name="title" type="text" maxlength="50" required class="h-11 w-full rounded-xl border border-slate-300 px-3 text-sm outline-none focus:border-brand">
             </div>
             <div class="mt-4">

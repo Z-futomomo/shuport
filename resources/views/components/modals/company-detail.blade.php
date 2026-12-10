@@ -212,6 +212,17 @@
                 </section>
 
                 <section id="m1-tab-job" hidden class="mt-4">
+                    {{-- 生成中は企業研究タブと同じプログレスバーを出す（2026-12-10 の決定） --}}
+                    <div id="m1-job-progress" hidden class="mb-4">
+                        <div class="flex items-center gap-3">
+                            <span class="h-5 w-5 shrink-0 animate-spin rounded-full border-2 border-slate-300 border-t-brand" aria-hidden="true"></span>
+                            <div class="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200">
+                                <div id="m1-job-progress-bar" class="h-full rounded-full bg-brand transition-[width] duration-500" style="width: 0%"></div>
+                            </div>
+                            <span id="m1-job-progress-pct" class="w-10 shrink-0 text-right text-sm font-bold text-navy">0%</span>
+                        </div>
+                        <p id="m1-job-progress-text" class="mt-3 text-slate-600">企業研究を作成しています。</p>
+                    </div>
                     <p id="m1-job-empty" hidden class="text-slate-600">募集要項は登録されていません</p>
                     <label for="m1-job-info" class="sr-only">募集要項・企業情報テキスト</label>
                     <textarea id="m1-job-info" rows="12" placeholder="募集要項や企業情報を貼り付けてください" aria-describedby="m1-job-error"
@@ -220,8 +231,10 @@
                     <p id="m1-job-error" class="mt-1.5 text-sm text-red-600" hidden></p>
                     <div class="mt-3 flex items-center gap-3">
                         <button id="m1-btn-job-save" type="button" class="rounded-lg bg-navy px-6 py-2 text-white">保存</button>
+                        <button id="m1-btn-job-research" type="button" class="rounded-lg border border-navy px-6 py-2 text-navy">企業研究で生成</button>
                         <p id="m1-job-message" hidden class="text-sm text-slate-700"></p>
                     </div>
+                    <p class="mt-2 text-xs text-slate-500">「企業研究で生成」を押すと企業研究が始まり、生成結果で募集要項も埋まります。手で直して保存することもできます。</p>
                 </section>
             </div>
         </div>

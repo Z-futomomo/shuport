@@ -235,56 +235,6 @@ export default async function init() {
         }
     }
 
-    function hasMultiDaySpan(event) {
-        if (!event.end_at) return false;
-        return event.end_at.slice(0, 10) !== event.start_at.slice(0, 10);
-    }
-
-    function renderMultiDayBands() {
-        if (!bands) return;
-        bands.replaceChildren();
-        if (view !== 'week') {
-            bands.hidden = true;
-            return;
-        }
-        const { start, end } = range();
-        const multiDayEvents = events.filter((event) => {
-            if (!hasMultiDaySpan(event)) return false;
-            const eventStart = event.start_at.slice(0, 10);
-            const eventEnd = event.end_at.slice(0, 10);
-            return eventStart <= end && eventEnd >= start;
-        });
-        if (multiDayEvents.length === 0) {
-            bands.hidden = true;
-            return;
-        }
-        bands.hidden = false;
-        multiDayEvents.forEach((event) => {
-            const eventStart = event.start_at.slice(0, 10);
-            const eventEnd = event.end_at.slice(0, 10);
-            const visibleStart = eventStart < start ? start : eventStart;
-            const visibleEnd = eventEnd > end ? end : eventEnd;
-            let startIndex = 0;
-            let endIndex = 6;
-            for (let i = 0; i < 7; i += 1) {
-                const dateStr = addDays(start, i);
-                if (dateStr === visibleStart) startIndex = i;
-                if (dateStr === visibleEnd) endIndex = i;
-            }
-            const row = el('div', null, { class: 'calendar-band-row' });
-            const band = el('button', event.title, {
-                type: 'button',
-                class: 'calendar-band',
-            });
-            band.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
-            band.addEventListener('click', () =>
-                openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
-            );
-            row.append(band);
-            bands.append(row);
-        });
-    }
-
     // 予定が届いたら、マスへチップを差し込み、一覧を描く
     function fillEvents() {
         if (view === 'day' || view === 'week') {

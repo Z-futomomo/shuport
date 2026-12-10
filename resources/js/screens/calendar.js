@@ -3,7 +3,7 @@ import { openEventForm } from './modals/event-form.js';
 
 // No.8 スケジュール カレンダー（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6章）。
 // 予定の取得は API-28（start・end は日本時間の暦日）。表示は予定（events）のみで、
-// タスクは表示しない（確定）。月表示と週表示を切り替えられる。
+// タスクは表示しない（確定）。月表示・週表示・日表示を切り替えられる。
 // 表示は2段階：枠（年月・曜日・日付のマスと一覧の「読み込み中」）を先に描き、
 // 予定が届いたらチップと一覧を差し込む。読み込みの失敗は一覧に明示する。
 
@@ -53,14 +53,16 @@ function el(tag, text, attrs = {}) {
 
 export default async function init() {
     const params = new URLSearchParams(location.search);
-    let view = 'month'; // 'month' | 'week'
+    let view = 'month'; // 'month' | 'week' | 'day'
     // ダッシュボードから来たときは、その日を含む表示にする
     let cursor = params.get('date') || todayJst();
     let events = [];
 
     const grid = document.getElementById('calendar-grid');
+    const bands = document.getElementById('calendar-bands');
     const list = document.getElementById('event-list');
     const title = document.getElementById('calendar-title');
+    const year = document.getElementById('calendar-year');
     const notice = document.getElementById('calendar-notice');
     // 日付ごとのマス（予定のチップを後から差し込むため、枠の描画時に控える）
     let cellsByDate = new Map();
@@ -69,6 +71,7 @@ export default async function init() {
 
     // 表示範囲（月表示はグリッドの端まで、週表示は日曜始まりの7日間）
     function range() {
+        if (view === 'day') return { start: cursor, end: cursor };
         if (view === 'week') {
             const start = addDays(cursor, -weekdayOf(cursor));
             return { start, end: addDays(start, 6) };
@@ -110,23 +113,33 @@ export default async function init() {
     function renderFrame() {
         const { start, end } = range();
         const { y, m } = parseDateStr(cursor);
-        title.textContent =
-            view === 'month'
-                ? `${y}年${m}月`
-                : `${start.replaceAll('-', '/')} 〜 ${end.replaceAll('-', '/')}`;
-        // 表示切替ボタンの選択状態（月表示・週表示）
+        if (year) year.textContent = `${y}年`;
+        if (view === 'month') {
+            title.textContent = `${m}月`;
+        } else if (view === 'day') {
+            const { d } = parseDateStr(cursor);
+            title.textContent = `${m}月${d}日`;
+        } else {
+            const sm = parseDateStr(start);
+            const em = parseDateStr(end);
+            title.textContent = `${sm.m}月${sm.d}日 〜 ${em.m}月${em.d}日`;
+        }
+        // 表示切替ボタンの選択状態（月表示・週表示・日表示）
         const seg = (active) =>
             active
                 ? 'rounded-xl border border-slate-300 bg-brand-bg px-3 py-2 text-sm font-bold text-navy'
                 : 'rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-600';
         const btnMonth = document.getElementById('btn-view-month');
         const btnWeek = document.getElementById('btn-view-week');
+        const btnDay = document.getElementById('btn-view-day');
         const btnToday = document.getElementById('btn-today');
         if (btnMonth) btnMonth.className = seg(view === 'month');
         if (btnWeek) btnWeek.className = seg(view === 'week');
+        if (btnDay) btnDay.className = seg(view === 'day');
         if (btnMonth) btnMonth.textContent = '月';
         if (btnWeek) btnWeek.textContent = '週';
-        if (btnToday) btnToday.textContent = view === 'month' ? '今月' : '今週';
+        if (btnDay) btnDay.textContent = '日';
+        if (btnToday) btnToday.textContent = '今日';
         renderGridSkeleton(start);
         // 一覧は、読み込み中は骨組みを出す（「予定はありません」とは出さない）
         const skeleton = document.createDocumentFragment();
@@ -141,6 +154,64 @@ export default async function init() {
     function renderGridSkeleton(start) {
         grid.replaceChildren();
         cellsByDate = new Map();
+        grid.classList.toggle('calendar-day-view', view === 'day');
+        grid.classList.toggle('calendar-week-view', view === 'week');
+        if (bands) {
+            bands.hidden = false;
+            bands.replaceChildren();
+        }
+
+        if (view === 'day') {
+            for (let hour = 0; hour < 24; hour += 1) {
+                const time = `${String(hour).padStart(2, '0')}:00`;
+                const row = el('div', null, { class: 'calendar-hour-row' });
+                row.append(el('span', time, { class: 'calendar-hour-label' }));
+                const lane = el('button', null, {
+                    type: 'button',
+                    class: 'calendar-hour-lane',
+                    'aria-label': `${cursor} ${time}に予定を登録`,
+                });
+                lane.onclick = () =>
+                    openEventForm({ date: cursor, time, onSaved: load, onOverlap: showOverlap });
+                row.append(lane);
+                grid.append(row);
+                cellsByDate.set(`${cursor}T${time}`, lane);
+            }
+            return;
+        }
+
+        if (view === 'week') {
+            grid.append(el('span', '', { class: 'calendar-hour-label' }));
+            for (let i = 0; i < 7; i += 1) {
+                const dateStr = addDays(start, i);
+                const { m, d } = parseDateStr(dateStr);
+                const weekday = el('button', `${WEEKDAYS[i]} ${m}月${d}日`, {
+                    type: 'button',
+                    class: 'calendar-weekday-button',
+                });
+                weekday.onclick = () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap });
+                if (dateStr === todayJst()) weekday.classList.add('is-today');
+                grid.append(weekday);
+            }
+            for (let hour = 0; hour < 24; hour += 3) {
+                const time = `${String(hour).padStart(2, '0')}:00`;
+                grid.append(el('span', time, { class: 'calendar-hour-label' }));
+                for (let i = 0; i < 7; i += 1) {
+                    const dateStr = addDays(start, i);
+                    const lane = el('button', null, {
+                        type: 'button',
+                        class: 'calendar-week-lane',
+                        'aria-label': `${dateStr} ${time}に予定を登録`,
+                    });
+                    lane.onclick = () =>
+                        openEventForm({ date: dateStr, time, onSaved: load, onOverlap: showOverlap });
+                    grid.append(lane);
+                    cellsByDate.set(`${dateStr}T${time}`, lane);
+                }
+            }
+            return;
+        }
+
         const head = el('div');
         head.classList.add('calendar-weekdays');
         WEEKDAYS.forEach((w) => head.append(el('span', w)));
@@ -166,9 +237,54 @@ export default async function init() {
 
     // 予定が届いたら、マスへチップを差し込み、一覧を描く
     function fillEvents() {
+        if (view === 'day' || view === 'week') {
+            renderMultiDayBands();
+        }
+        if (view === 'day') {
+            for (let hour = 0; hour < 24; hour += 1) {
+                const lane = cellsByDate.get(`${cursor}T${String(hour).padStart(2, '0')}:00`);
+                if (!lane) continue;
+                events
+                    .filter((e) => e.start_at.slice(0, 10) === cursor)
+                    .filter((e) => !hasMultiDaySpan(e))
+                    .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
+                    .forEach((event) => {
+                        lane.append(el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' }));
+                        lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
+                        lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                    });
+            }
+            renderList();
+            return;
+        }
+        if (view === 'week') {
+            const { start } = range();
+            for (let hour = 0; hour < 24; hour += 3) {
+                const time = `${String(hour).padStart(2, '0')}:00`;
+                for (let i = 0; i < 7; i += 1) {
+                    const dateStr = addDays(start, i);
+                    const lane = cellsByDate.get(`${dateStr}T${time}`);
+                    if (!lane) continue;
+                    events
+                        .filter((e) => e.start_at.slice(0, 10) === dateStr)
+                        .filter((e) => !hasMultiDaySpan(e))
+                        .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
+                        .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
+                        .forEach((event) => {
+                            lane.append(el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' }));
+                            lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
+                            lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                        });
+                }
+            }
+            renderList();
+            return;
+        }
+        renderMultiDayBands();
         cellsByDate.forEach((cell, dateStr) => {
             events
                 .filter((e) => e.start_at.slice(0, 10) === dateStr)
+                .filter((e) => !hasMultiDaySpan(e))
                 .slice(0, 3)
                 .forEach((event) => {
                     const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip' });
@@ -180,12 +296,77 @@ export default async function init() {
         renderList();
     }
 
+    function hasMultiDaySpan(event) {
+        if (!event.end_at) return false;
+        return event.end_at.slice(0, 10) !== event.start_at.slice(0, 10);
+    }
+
+    function renderMultiDayBands() {
+        if (!bands) return;
+        bands.replaceChildren();
+        if (view === 'month') {
+            bands.hidden = false;
+        } else if (view === 'week' || view === 'day') {
+            bands.hidden = false;
+        } else {
+            bands.hidden = true;
+            return;
+        }
+        const { start, end } = range();
+        const multiDayEvents = events.filter((event) => {
+            if (!hasMultiDaySpan(event)) return false;
+            const eventStart = event.start_at.slice(0, 10);
+            const eventEnd = event.end_at.slice(0, 10);
+            return eventStart <= end && eventEnd >= start;
+        });
+        if (multiDayEvents.length === 0) {
+            bands.hidden = true;
+            return;
+        }
+        bands.hidden = false;
+        multiDayEvents.forEach((event) => {
+            const eventStart = event.start_at.slice(0, 10);
+            const eventEnd = event.end_at.slice(0, 10);
+            const visibleStart = eventStart < start ? start : eventStart;
+            const visibleEnd = eventEnd > end ? end : eventEnd;
+            const band = el('button', event.title, { type: 'button', class: 'calendar-band' });
+            band.addEventListener('click', () =>
+                openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
+            );
+            if (view === 'week') {
+                let startIndex = 0;
+                let endIndex = 6;
+                for (let i = 0; i < 7; i += 1) {
+                    const dateStr = addDays(start, i);
+                    if (dateStr === visibleStart) startIndex = i;
+                    if (dateStr === visibleEnd) endIndex = i;
+                }
+                band.classList.add('calendar-band-week');
+                band.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
+                const row = el('div', null, { class: 'calendar-band-row-week' });
+                row.append(band);
+                bands.append(row);
+            } else if (view === 'day') {
+                bands.append(band);
+            } else {
+                const startInfo = parseDateStr(visibleStart);
+                const endInfo = parseDateStr(visibleEnd);
+                band.textContent = `${startInfo.m}/${startInfo.d} 〜 ${endInfo.m}/${endInfo.d} ${event.title}`;
+                bands.append(band);
+            }
+        });
+    }
+
     function renderList() {
         list.replaceChildren();
         let start;
         let end;
         const title = document.getElementById('event-list-title');
-        if (view === 'month') {
+        if (view === 'day') {
+            start = cursor;
+            end = cursor;
+            if (title) title.textContent = 'この日の予定';
+        } else if (view === 'month') {
             const { y, m } = parseDateStr(cursor);
             start = fmt(y, m, 1);
             const nextMonth = new Date(Date.UTC(y, m, 1));
@@ -200,7 +381,12 @@ export default async function init() {
             return day >= start && day <= end;
         });
         if (inRange.length === 0) {
-            list.append(el('li', view === 'month' ? 'この月の予定はありません' : 'この週の予定はありません', { class: 'py-3 text-sm text-slate-500' }));
+            const emptyText = view === 'month'
+                ? 'この月の予定はありません'
+                : view === 'week'
+                    ? 'この週の予定はありません'
+                    : 'この日の予定はありません';
+            list.append(el('li', emptyText, { class: 'py-3 text-sm text-slate-500' }));
             return;
         }
         inRange.forEach((event) => {
@@ -230,6 +416,8 @@ export default async function init() {
             const { y, m } = parseDateStr(cursor);
             const prev = new Date(Date.UTC(y, m - 2, 1));
             cursor = fmt(prev.getUTCFullYear(), prev.getUTCMonth() + 1, 1);
+        } else if (view === 'day') {
+            cursor = addDays(cursor, -1);
         } else {
             cursor = addDays(cursor, -7);
         }
@@ -240,6 +428,8 @@ export default async function init() {
             const { y, m } = parseDateStr(cursor);
             const next = new Date(Date.UTC(y, m, 1));
             cursor = fmt(next.getUTCFullYear(), next.getUTCMonth() + 1, 1);
+        } else if (view === 'day') {
+            cursor = addDays(cursor, 1);
         } else {
             cursor = addDays(cursor, 7);
         }
@@ -255,6 +445,10 @@ export default async function init() {
     });
     document.getElementById('btn-view-week')?.addEventListener('click', () => {
         view = 'week';
+        load();
+    });
+    document.getElementById('btn-view-day')?.addEventListener('click', () => {
+        view = 'day';
         load();
     });
     document.getElementById('btn-add-event')?.addEventListener('click', () =>

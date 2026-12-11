@@ -112,8 +112,8 @@ export default async function init() {
     }
 
     function render() {
-        listState = 'ready';
-        tbody.replaceChildren();
+        // 行は組み立ててから差し替える。途中で例外が出ても、今の行は消えない
+        const fragment = document.createDocumentFragment();
         sortedCompanies().forEach((company) => {
             const tr = document.createElement('tr');
             tr.className = 'h-[68px] divide-x divide-slate-100 bg-white text-sm';
@@ -130,8 +130,11 @@ export default async function init() {
                 </td>
                 <td class="px-3">${deadlineCell(company.es_deadline_at)}</td>
             `;
-            tbody.append(tr);
+            fragment.append(tr);
         });
+
+        tbody.replaceChildren(fragment);
+        listState = 'ready';
 
         empty.hidden = companies.length > 0;
         if (companies.length === 0) {
@@ -175,7 +178,9 @@ export default async function init() {
 
     async function load() {
         const currentRequest = ++requestNumber;
-        renderLoading();
+        // 取り直しの間も今の行は消さない（読み込み中表示は、まだ行が無い初回だけ）。
+        // 行を先に消すと、取得に時間がかかったり失敗したりしたときに一覧全体が消えて見えるため
+        if (companies.length === 0) renderLoading();
         const params = new URLSearchParams();
         const searchValue = search.value.trim();
         if (searchValue) params.set('search', searchValue);
@@ -183,15 +188,32 @@ export default async function init() {
 
         let data;
         try {
-            data = await api(`/api/v1/companies${params.size ? `?${params}` : ''}`);
+            data = await api(`/api/v1/companies${params.toString() ? `?${params}` : ''}`);
         } catch {
-            if (currentRequest === requestNumber) renderLoadError();
+            if (currentRequest !== requestNumber) return;
+            // 失敗しても今の行は残す。行が無いときだけ、表の中に失敗を示す
+            if (companies.length > 0) {
+                showError(new Error('企業一覧の読み込みに失敗しました。時間をおいて、もう一度お試しください'));
+            } else {
+                renderLoadError();
+            }
             return;
         }
         if (currentRequest !== requestNumber) return;
 
+        const previous = companies;
         companies = data ?? [];
-        render();
+        try {
+            render();
+        } catch {
+            // 描画で例外が出ても、今の行は残す（行が無いときだけ失敗の表示にする）
+            companies = previous;
+            if (previous.length > 0) {
+                showError(new Error('企業一覧の表示に失敗しました。時間をおいて、もう一度お試しください'));
+            } else {
+                renderLoadError();
+            }
+        }
     }
 
     function showError(error) {

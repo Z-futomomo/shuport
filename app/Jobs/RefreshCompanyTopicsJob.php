@@ -120,7 +120,7 @@ class RefreshCompanyTopicsJob extends AiJobBase
             $validated = $this->formatAndValidate($gemini, $validator, $grounded);
 
             // 6. 1つのトランザクションで保存する
-            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model);
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text);
 
             if ($validated['excluded'] !== []) {
                 ErrorRecorder::record(
@@ -292,7 +292,7 @@ class RefreshCompanyTopicsJob extends AiJobBase
      * @param  array<string, mixed>  $result
      * @param  array<string, mixed>  $groundingMetadata
      */
-    private function save(Company $company, array $result, array $groundingMetadata, string $model): void
+    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose): void
     {
         /** @var list<array{title: string, summary: string, published_at: ?string, url: string, source_name: string}> $topics */
         $topics = $result['latest_topics'];
@@ -301,7 +301,7 @@ class RefreshCompanyTopicsJob extends AiJobBase
             'research_latest_topics' => CompanyResearchText::latestTopics($topics),
             'topics_fetched_at' => now(),
             'topics_search_suggestions_html' => GroundingSources::searchSuggestionsHtml($groundingMetadata),
-            'topics_source_links' => GroundingSources::sources($groundingMetadata, $result['sources'] ?? []),
+            'topics_source_links' => GroundingSources::sources($groundingMetadata, $result['sources'] ?? [], $prose),
             'topics_search_queries' => GroundingSources::searchQueries($groundingMetadata),
         ];
 

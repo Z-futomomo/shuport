@@ -129,7 +129,7 @@ class ResearchCompanyJob extends AiJobBase
             $validated = $this->formatAndValidate($gemini, $validator, $grounded, $input['company_name']);
 
             // 7. 1つのトランザクションで保存する
-            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model);
+            $this->save($company, $validated['result'], $grounded->groundingMetadata, $grounded->model, $grounded->text);
 
             if ($validated['excluded'] !== []) {
                 ErrorRecorder::record(
@@ -275,7 +275,7 @@ class ResearchCompanyJob extends AiJobBase
      * @param  array<string, mixed>  $result
      * @param  array<string, mixed>  $groundingMetadata
      */
-    private function save(Company $company, array $result, array $groundingMetadata, string $model): void
+    private function save(Company $company, array $result, array $groundingMetadata, string $model, string $prose): void
     {
         $columns = CompanyResearchText::columns($result) + [
             'research_generated_at' => now(),
@@ -285,7 +285,7 @@ class ResearchCompanyJob extends AiJobBase
         // 研究全体の検索候補・出典は、研究のたびに今回の研究のものにする。
         // トピックスの再取得分は、新しい研究のトピックスと合わないので消す（R-P01-16。2026年12月8日 決定A-5）
         $columns['search_suggestions_html'] = GroundingSources::searchSuggestionsHtml($groundingMetadata);
-        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? []);
+        $columns['source_links'] = GroundingSources::sources($groundingMetadata, $result['sources'] ?? [], $prose);
         $columns['topics_search_suggestions_html'] = null;
         $columns['topics_source_links'] = null;
 

@@ -166,7 +166,7 @@ class ResearchCompanyJobTest extends TestCase
                 ['title' => '新工場の稼働', 'summary' => '新工場が稼働した。', 'published_at' => '2026-11-01', 'url' => 'https://example.invalid/news/1', 'source_name' => '架空新聞', 'label' => CompanyResearchValidator::FACT_LABEL],
                 ['title' => '新製品の発表', 'summary' => '新製品を発表した。', 'published_at' => null, 'url' => 'https://example.invalid/news/2', 'source_name' => '架空通信', 'label' => CompanyResearchValidator::FACT_LABEL],
             ],
-            'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/a', 'source_type' => 'official', 'note' => '採用情報のまとめページ']],
+            'sources' => [['title' => 'サンプル精機 公式採用サイト', 'url' => 'https://example.invalid/a', 'source_type' => 'official', 'note' => '採用情報のまとめページ']],
             'job_info' => ['text' => '生産設備の設計を担当する技術職を募集。', 'uncertain' => false, 'label' => CompanyResearchValidator::FACT_LABEL],
         ];
     }
@@ -176,7 +176,7 @@ class ResearchCompanyJobTest extends TestCase
      */
     private function prose(): string
     {
-        return '事業概要：精密部品の設計・製造を行う企業。（出典：https://example.invalid/recruit）'
+        return '事業概要：精密部品の設計・製造を行う企業。（出典：https://example.invalid/a）'
             .'選考フロー：書類選考、一次面接、最終面接の順。（出典：https://example.invalid/recruit）';
     }
 
@@ -285,9 +285,9 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertSame("新工場の稼働（2026-11-01）\n新工場が稼働した。\n出典：架空新聞 https://example.invalid/news/1\n\n新製品の発表\n新製品を発表した。\n出典：架空通信 https://example.invalid/news/2", $company->research_latest_topics);
         $this->assertNotNull($company->research_generated_at);
         $this->assertNotNull($company->topics_fetched_at);
-        // 出典は {url, title, note} の形（題は groundingChunks、note は整形結果の sources から URL 一致で補う）
+        // 出典は {url, title, note} の形（整形結果の sources を正とし、題も整形結果のものを使う）
         $this->assertSame(
-            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '採用情報のまとめページ']],
+            [['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ']],
             json_decode($company->source_links, true),
         );
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
@@ -319,11 +319,47 @@ class ResearchCompanyJobTest extends TestCase
         $company = DB::table('companies')->where('id', $this->companyId)->first();
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
         $this->assertSame(
-            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '採用情報のまとめページ']],
+            [['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ']],
             json_decode((string) $company->source_links, true),
         );
         $this->assertNull($company->topics_search_suggestions_html);
         $this->assertNull($company->topics_source_links);
+    }
+
+    public function test_only_sources_cited_in_prose_are_saved(): void
+    {
+        // 整形結果の出典のうち、1段目の答えに URL が書かれていないものは保存しない（出典の捏造防止）
+        $research = $this->research();
+        $research['sources'][] = ['title' => '本文に無いページ', 'url' => 'https://example.invalid/never-cited', 'source_type' => 'other', 'note' => '本文に無い'];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ']],
+            json_decode((string) $company->source_links, true),
+        );
+    }
+
+    public function test_sources_fall_back_to_chunks_when_stage_sources_do_not_match_prose(): void
+    {
+        // 整形結果の出典が1件も本文と合わなければ、groundingChunks 由来（題は chunks の値）にする
+        $research = $this->research();
+        $research['sources'] = [['title' => '本文に無いページ', 'url' => 'https://example.invalid/never-cited', 'source_type' => 'other', 'note' => '本文に無い']];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '']],
+            json_decode((string) $company->source_links, true),
+        );
     }
 
     public function test_excluded_items_are_logged_and_job_still_completes(): void

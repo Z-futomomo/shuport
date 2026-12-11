@@ -289,9 +289,10 @@ class RefreshCompanyTopicsJobTest extends TestCase
         $this->assertSame("新製品の発表（2026-11-20）\n新製品を発表した。\n出典：架空新聞 https://example.invalid/news/3\n\n採用説明会の開催\n説明会を開く。\n出典：架空通信 https://example.invalid/news/4", $company->research_latest_topics);
         $this->assertSame(now()->format('Y-m-d H:i:s'), substr((string) $company->topics_fetched_at, 0, 19));
         $this->assertSame('<div class="chip"><a>候補</a></div>', $company->topics_search_suggestions_html);
-        // 出典は {url, title, note} の形になり、実行された検索クエリも控える（2026-12-10 のモーダル改善）
+        // 出典は {url, title, note} の形になり、実行された検索クエリも控える（2026-12-10 のモーダル改善）。
+        // 出典は整形結果の sources を正とし、題も整形結果のものを使う（2026-12-11 の決定）
         $this->assertSame(
-            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '']],
+            [['url' => 'https://example.invalid/news/3', 'title' => '架空新聞', 'note' => '']],
             json_decode((string) $company->topics_source_links, true),
         );
         $this->assertSame(['サンプル精機 ニュース'], json_decode((string) $company->topics_search_queries, true));

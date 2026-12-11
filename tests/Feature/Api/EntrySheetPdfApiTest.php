@@ -301,8 +301,11 @@ class EntrySheetPdfApiTest extends TestCase
         ], $data['qualificationLines']);
 
         $profileHtml = $this->profileTableHtml($data);
-        $this->assertStringContainsString('2019年4月　テスト高等学校 入学<br>', $profileHtml);
-        $this->assertStringContainsString('2024年10月　基本情報技術者<br>', $profileHtml);
+        // 1件を1行にし、行の間に線を引く（最後の行には引かない）
+        $this->assertStringContainsString('<div class="profile-line">2019年4月　テスト高等学校 入学</div>', $profileHtml);
+        $this->assertStringContainsString('<div class="profile-line last">2029年3月　&lt;b&gt;大学院&lt;/b&gt; 卒業見込</div>', $profileHtml);
+        $this->assertStringContainsString('<div class="profile-line">2024年10月　基本情報技術者</div>', $profileHtml);
+        $this->assertStringContainsString('<div class="profile-line last">TOEIC 800点</div>', $profileHtml);
         // 値はエスケープして出す
         $this->assertStringContainsString('&lt;b&gt;大学院&lt;/b&gt;', $profileHtml);
         $this->assertStringNotContainsString('<b>大学院</b>', $profileHtml);

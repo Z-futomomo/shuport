@@ -409,6 +409,12 @@ final class CompanyResearchValidator
             }
 
             $this->string($item['title'], "/sources/{$i}/title", 200);
+
+            // 題は出典カードの見出しとしてそのまま画面に出るため、空は認めない（2026-12-11 の決定）
+            if (is_string($item['title']) && trim($item['title']) === '') {
+                $this->errors[] = "/sources/{$i}/title: must not be empty";
+            }
+
             $this->string($item['url'], "/sources/{$i}/url");
 
             if (array_key_exists('note', $item)) {

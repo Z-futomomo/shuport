@@ -156,6 +156,16 @@ class CompanyResearchValidatorTest extends TestCase
         $this->assertRejected('gemini_invalid_response', fn () => $this->validate($data));
     }
 
+    public function test_empty_source_title_is_rejected(): void
+    {
+        $data = $this->response();
+        $data['sources'][0]['title'] = '';
+
+        // 題は出典カードの見出しとしてそのまま画面に出るため、空は Schema 違反にする（2026-12-11 の決定）
+        $errors = $this->rejectedErrors('gemini_invalid_response', fn () => $this->validate($data));
+        $this->assertContains('/sources/0/title: must not be empty', $errors);
+    }
+
     public function test_future_date_and_http_url_elements_are_removed(): void
     {
         $data = $this->response();

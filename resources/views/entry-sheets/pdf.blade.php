@@ -77,16 +77,24 @@
         width: 28mm;
         background-color: #e5e5e5;
         font-weight: normal;
-        text-align: left;
+        text-align: center;
     }
     .profile .tall {
         height: 16mm;
     }
-    /* 学歴・資格はマイページの内容を1件1行で出す（帳票 5.1）。行が多いときは欄が伸びる */
+    /* 学歴・資格はマイページの内容を1件1行で出す（帳票 5.1）。行が多いときは欄が伸びる。
+       行の間に細い線を引くため、余白は欄ではなく行に付ける */
     .profile .profile-lines {
-        padding: 1mm 2mm;
+        padding: 0;
         vertical-align: top;
+    }
+    .profile-line {
+        padding: 1mm 2mm;
+        border-bottom: 0.2mm solid #999;
         word-break: break-all;
+    }
+    .profile-line.last {
+        border-bottom: none;
     }
     .question {
         margin-bottom: 6mm;
@@ -166,11 +174,11 @@
     </tr>
     <tr>
         <th class="tall">学歴</th>
-        <td colspan="3" class="tall profile-lines">@foreach ($educationLines as $line){{ $line }}@if (! $loop->last)<br>@endif @endforeach</td>
+        <td colspan="3" class="tall profile-lines">@foreach ($educationLines as $line)<div class="profile-line{{ $loop->last ? ' last' : '' }}">{{ $line }}</div>@endforeach</td>
     </tr>
     <tr>
         <th class="tall">資格</th>
-        <td colspan="3" class="tall profile-lines">@foreach ($qualificationLines as $line){{ $line }}@if (! $loop->last)<br>@endif @endforeach</td>
+        <td colspan="3" class="tall profile-lines">@foreach ($qualificationLines as $line)<div class="profile-line{{ $loop->last ? ' last' : '' }}">{{ $line }}</div>@endforeach</td>
     </tr>
 </table>
 

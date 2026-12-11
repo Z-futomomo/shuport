@@ -194,9 +194,9 @@ class ResearchCompanyJobTest extends TestCase
         return [
             'searchEntryPoint' => ['renderedContent' => '<div class="chip" onclick="alert(1)"><a href="javascript:alert(1)">候補</a><script>alert(1)</script></div>'],
             'groundingChunks' => [
-                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
-                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'a']],
-                ['web' => ['uri' => 'http://example.invalid/b', 'title' => 'b']],
+                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'example.invalid']],
+                ['web' => ['uri' => 'https://example.invalid/a', 'title' => 'example.invalid']],
+                ['web' => ['uri' => 'http://example.invalid/b', 'title' => 'example.invalid']],
             ],
             'webSearchQueries' => ['株式会社サンプル精機 採用', 'サンプル精機 選考フロー'],
         ];
@@ -310,11 +310,11 @@ class ResearchCompanyJobTest extends TestCase
         );
     }
 
-    public function test_only_sources_cited_in_prose_are_saved(): void
+    public function test_sources_on_ungrounded_domain_are_not_saved(): void
     {
-        // 整形結果の出典のうち、1段目の答えに URL が書かれていないものは保存しない（出典の捏造防止）
+        // 整形結果の出典のうち、1段目の答えに URL が無く、検索で返ったドメインでもないものは保存しない（出典の捏造防止）
         $research = $this->research();
-        $research['sources'][] = ['title' => '本文に無いページ', 'url' => 'https://example.invalid/never-cited', 'source_type' => 'other', 'note' => '本文に無い'];
+        $research['sources'][] = ['title' => '無関係なページ', 'url' => 'https://unrelated.example.net/never-grounded', 'source_type' => 'other', 'note' => '検索で返っていない'];
         $text = json_encode($research, JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
 
@@ -328,11 +328,12 @@ class ResearchCompanyJobTest extends TestCase
         );
     }
 
-    public function test_sources_fall_back_to_chunks_when_stage_sources_do_not_match_prose(): void
+    public function test_sources_on_grounded_domain_are_saved_even_if_not_cited_in_prose(): void
     {
-        // 整形結果の出典が1件も本文と合わなければ、groundingChunks 由来（題は chunks の値）にする
+        // 1段目の答え（prose）は URL を本文に書かないため、ドメインが検索で返ったものと一致する出典は、
+        // 本文に URL が無くても保存する（2026-12-11 の追加決定）
         $research = $this->research();
-        $research['sources'] = [['title' => '本文に無いページ', 'url' => 'https://example.invalid/never-cited', 'source_type' => 'other', 'note' => '本文に無い']];
+        $research['sources'][] = ['title' => 'サンプル精機 会社概要', 'url' => 'https://example.invalid/company', 'source_type' => 'official', 'note' => '会社概要のページ'];
         $text = json_encode($research, JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
 
@@ -341,7 +342,28 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
         $company = DB::table('companies')->where('id', $this->companyId)->first();
         $this->assertSame(
-            [['url' => 'https://example.invalid/a', 'title' => 'a', 'note' => '']],
+            [
+                ['url' => 'https://example.invalid/a', 'title' => 'サンプル精機 公式採用サイト', 'note' => '採用情報のまとめページ'],
+                ['url' => 'https://example.invalid/company', 'title' => 'サンプル精機 会社概要', 'note' => '会社概要のページ'],
+            ],
+            json_decode((string) $company->source_links, true),
+        );
+    }
+
+    public function test_sources_fall_back_to_chunks_when_no_stage_source_is_grounded(): void
+    {
+        // 整形結果の出典が1件も照合に通らなければ、groundingChunks 由来（題は chunks の値）にする
+        $research = $this->research();
+        $research['sources'] = [['title' => '無関係なページ', 'url' => 'https://unrelated.example.net/never-grounded', 'source_type' => 'other', 'note' => '検索で返っていない']];
+        $text = json_encode($research, JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame(
+            [['url' => 'https://example.invalid/a', 'title' => 'example.invalid', 'note' => '']],
             json_decode((string) $company->source_links, true),
         );
     }

@@ -7,8 +7,10 @@ use Tests\TestCase;
 
 /**
  * 出典の取り出し（GroundingSources::sources）。
- * 整形結果（2段目）の sources を正とし、1段目の答え（prose）に含まれる URL だけを残す。
- * 1件も残らなければ groundingChunks 由来にフォールバックする（2026-12-11 の決定）。値はすべて架空のもの。
+ * 整形結果（2段目）の sources を正とし、1段目の答え（prose）に URL が含まれるものか、
+ * URL のホストが検索で実際に返ったドメイン（groundingChunks の title）と一致するものだけを残す。
+ * prose は URL を本文に書かないため、ドメインの照合が本体になる（2026-12-11 の追加決定）。
+ * 1件も残らなければ groundingChunks 由来にフォールバックする。値はすべて架空のもの。
  */
 class GroundingSourcesTest extends TestCase
 {
@@ -41,13 +43,67 @@ class GroundingSourcesTest extends TestCase
         ], GroundingSources::sources($this->grounding(), $stage, $prose));
     }
 
-    public function test_stage_source_not_in_prose_is_dropped(): void
+    public function test_stage_source_on_ungrounded_domain_is_dropped(): void
     {
+        // prose に無く、検索で返ったドメインでもない出典は残さない（出典の捏造防止）
         $stage = [
             ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
-            ['title' => '書かれていないページ', 'url' => 'https://example.co.jp/never-cited', 'source_type' => 'other', 'note' => '本文に無い'],
+            ['title' => '無関係なページ', 'url' => 'https://unrelated.example.com/never-grounded', 'source_type' => 'other', 'note' => '検索で返っていない'],
         ];
         $prose = '事業概要。（出典：https://example.co.jp/recruit）';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_source_on_grounded_domain_is_used_even_if_not_in_prose(): void
+    {
+        // prose は URL を本文に書かないので、ドメインが検索で返ったものと一致すれば残す（2026-12-11 の追加決定）
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
+
+        $this->assertSame([
+            ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_source_on_subdomain_of_grounded_domain_is_used(): void
+    {
+        // 出典がサブドメイン（recruit.example.co.jp）で、検索で返ったのが親ドメイン（example.co.jp）でも同じドメインとして残す
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://recruit.example.co.jp/jobs', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
+
+        $this->assertSame([
+            ['url' => 'https://recruit.example.co.jp/jobs', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_source_with_www_host_matches_grounded_domain(): void
+    {
+        // ホストの先頭の www. は外して比べる
+        $stage = [
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://www.example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
+
+        $this->assertSame([
+            ['url' => 'https://www.example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
+        ], GroundingSources::sources($this->grounding(), $stage, $prose));
+    }
+
+    public function test_stage_source_similar_but_different_domain_is_dropped(): void
+    {
+        // ドメインの一部が似ているだけの別ドメイン（evil-example.co.jp）は一致とみなさない
+        $stage = [
+            ['title' => '紛らわしいページ', 'url' => 'https://evil-example.co.jp/recruit', 'source_type' => 'other', 'note' => '別ドメイン'],
+            ['title' => '採用情報 | 架空商事', 'url' => 'https://example.co.jp/recruit', 'source_type' => 'official', 'note' => '募集職種の一覧'],
+        ];
+        $prose = '事業概要。出典の URL は本文に書かれていない。';
 
         $this->assertSame([
             ['url' => 'https://example.co.jp/recruit', 'title' => '採用情報 | 架空商事', 'note' => '募集職種の一覧'],
@@ -57,7 +113,7 @@ class GroundingSourcesTest extends TestCase
     public function test_falls_back_to_chunks_when_no_stage_source_remains(): void
     {
         $stage = [
-            ['title' => '書かれていないページ', 'url' => 'https://example.co.jp/never-cited', 'source_type' => 'other', 'note' => '本文に無い'],
+            ['title' => '無関係なページ', 'url' => 'https://unrelated.example.com/never-grounded', 'source_type' => 'other', 'note' => '検索で返っていない'],
         ];
         $prose = '事業概要。出典の URL は本文に書かれていない。';
 

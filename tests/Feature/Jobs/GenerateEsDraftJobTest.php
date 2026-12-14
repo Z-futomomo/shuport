@@ -355,7 +355,7 @@ class GenerateEsDraftJobTest extends TestCase
             return str_contains($request['systemInstruction']['parts'][0]['text'], 'エントリーシート作成支援AI')
                 && $config['temperature'] === 0.6
                 && $config['maxOutputTokens'] === 8192
-                && $config['thinkingConfig']['thinkingBudget'] === 0
+                && ! isset($config['thinkingConfig'])
                 && $config['responseMimeType'] === 'application/json';
         });
     }
@@ -530,6 +530,23 @@ class GenerateEsDraftJobTest extends TestCase
         $this->assertSame('前の初案', $this->draft('motivation'));
         $this->assertSame('前の初案', $this->draft('qualification'));
         $this->assertStringContainsString('workers_ai_invalid_response', $this->errorMessages());
+    }
+
+    public function test_failure_log_includes_validation_details_after_reason_code(): void
+    {
+        $bad = $this->answers();
+        $bad['answers'][1]['question_id'] = 'unknown-id';
+        Http::fake([
+            self::GEMINI_URL => $this->gemini($bad),
+            self::WORKERS_URL => $this->workers($bad),
+        ]);
+
+        $this->runJob();
+
+        // 理由コードだけでは切り分けられない失敗に備え、検証エラーの詳細（パスと理由）も error_logs に残す
+        $this->assertSame('失敗', DB::table('ai_jobs')->where('id', $this->aiJobId)->value('status'));
+        $this->assertStringContainsString('workers_ai_invalid_response: ', $this->errorMessages());
+        $this->assertStringContainsString('question_id: is not in the input questions', $this->errorMessages());
     }
 
     public function test_truncated_output_is_repaired_then_switched(): void

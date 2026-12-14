@@ -7,6 +7,7 @@ use App\Support\Ai\CompanyResearchValidator;
 use App\Support\LoginInfoCipher;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -163,8 +164,16 @@ class ResearchCompanyJobTest extends TestCase
                 ['title' => '新製品の発表', 'summary' => '新製品を発表した。', 'published_at' => null, 'url' => 'https://example.invalid/news/2', 'source_name' => '架空通信', 'label' => CompanyResearchValidator::FACT_LABEL],
             ],
             'sources' => [['title' => '公式採用サイト', 'url' => 'https://example.invalid/recruit', 'source_type' => 'official']],
-            'meta' => ['provider' => 'gemini', 'model' => 'gemini-3.5-flash-lite', 'grounded' => true, 'retrieved_at' => '2026-12-02T10:00:00+09:00'],
         ];
+    }
+
+    /**
+     * 1段目の答え（文章・prose。2026-12-09 からはこの形で受ける）。
+     */
+    private function prose(): string
+    {
+        return '事業概要：精密部品の設計・製造を行う企業。（出典：https://example.invalid/recruit）'
+            .'選考フロー：書類選考、一次面接、最終面接の順。（出典：https://example.invalid/recruit）';
     }
 
     /**
@@ -230,26 +239,29 @@ class ResearchCompanyJobTest extends TestCase
     {
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([
-            $this->geminiBody($research, 'STOP', $this->grounding(), 100, 200),
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding(), 100, 200),
             $this->geminiBody($research, 'STOP', null, 300, 400),
         ]);
 
         $this->runJob();
 
-        // UT-P01-01：1段目は検索連携付き、2段目は Schema 指定。Workers AI には送らない
+        // UT-P01-01：1段目は検索連携付きで文章（prose）を受け、2段目は Schema 指定。Workers AI には送らない
         Http::assertSentCount(2);
         $this->assertNoWorkersAi();
         $sent = Http::recorded();
         $first = json_decode($sent[0][0]->body(), true);
         $second = json_decode($sent[1][0]->body(), true);
         $this->assertSame([['google_search' => []]], $first['tools']);
-        $this->assertStringStartsWith('【共通・厳守】', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringStartsWith('あなたは日本の就職活動支援サービス「ShuPort」の企業研究AIである。', $first['systemInstruction']['parts'][0]['text']);
         $this->assertStringContainsString('今日は 2026-12-02（日本時間）', $first['systemInstruction']['parts'][0]['text']);
-        $this->assertStringContainsString('"$schema"', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringContainsString('文章（prose）で返してください。JSON では返さないでください', $first['systemInstruction']['parts'][0]['text']);
+        $this->assertStringNotContainsString('"$schema"', $first['systemInstruction']['parts'][0]['text']);
         $this->assertArrayNotHasKey('responseJsonSchema', $first['generationConfig']);
         $this->assertArrayNotHasKey('tools', $second);
         $this->assertSame('application/json', $second['generationConfig']['responseMimeType']);
-        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources', 'meta'], $second['generationConfig']['responseJsonSchema']['required']);
+        $this->assertSame(['company_name', 'business_overview', 'strengths', 'weaknesses', 'selection_flow', 'interview_questions', 'latest_topics', 'sources'], $second['generationConfig']['responseJsonSchema']['required']);
+        // 2段目には、1段目の文章がそのまま渡る
+        $this->assertSame("# 1段目の答え\n".$this->prose(), $second['contents'][0]['parts'][0]['text']);
 
         // 入力は封筒で、募集要項はマスキング済み（UT-M-01 の P-01 分）
         $envelope = json_decode($first['contents'][0]['parts'][0]['text'], true);
@@ -276,20 +288,25 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseCount('error_logs', 0);
     }
 
-    public function test_existing_research_sources_are_not_overwritten(): void
+    public function test_research_sources_are_replaced_and_topics_sources_cleared(): void
     {
         DB::table('companies')->where('id', $this->companyId)->update([
             'search_suggestions_html' => '<div>前の候補</div>',
             'source_links' => json_encode(['https://example.invalid/old']),
+            'topics_search_suggestions_html' => '<div>トピックスの候補</div>',
+            'topics_source_links' => json_encode(['https://example.invalid/topics']),
         ]);
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($research, 'STOP', $this->grounding()), $this->geminiBody($research)]);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($research)]);
 
         $this->runJob();
 
-        // R-P01-16
-        $this->assertDatabaseHas('companies', ['id' => $this->companyId, 'search_suggestions_html' => '<div>前の候補</div>']);
-        $this->assertSame(['https://example.invalid/old'], json_decode((string) DB::table('companies')->where('id', $this->companyId)->value('source_links'), true));
+        // R-P01-16（2026年12月8日 決定A-5）：研究全体の検索候補・出典は今回の研究のものになり、トピックスの分は消える
+        $company = DB::table('companies')->where('id', $this->companyId)->first();
+        $this->assertSame('<div class="chip"><a>候補</a></div>', $company->search_suggestions_html);
+        $this->assertSame(['https://example.invalid/a'], json_decode((string) $company->source_links, true));
+        $this->assertNull($company->topics_search_suggestions_html);
+        $this->assertNull($company->topics_source_links);
     }
 
     public function test_excluded_items_are_logged_and_job_still_completes(): void
@@ -297,7 +314,7 @@ class ResearchCompanyJobTest extends TestCase
         $research = $this->research();
         $research['latest_topics'][0]['url'] = 'http://example.invalid/news/1';
         $text = json_encode($research, JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($text, 'STOP', $this->grounding()), $this->geminiBody($text)]);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($text)]);
 
         $this->runJob();
 
@@ -310,7 +327,7 @@ class ResearchCompanyJobTest extends TestCase
     {
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
         $this->fakeGemini([
-            $this->geminiBody($research, 'STOP', $this->grounding()),
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding()),
             $this->geminiBody('not json'),
             $this->geminiBody($research),
         ]);
@@ -337,7 +354,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-04
         Http::assertSentCount(3);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('output_truncated');
+        $this->assertFailedWith('output_truncated: finish_reason: MAX_TOKENS (model: gemini-3.5-flash-lite)');
     }
 
     public function test_truncated_grounding_answer_fails(): void
@@ -347,18 +364,59 @@ class ResearchCompanyJobTest extends TestCase
         $this->runJob();
 
         Http::assertSentCount(1);
-        $this->assertFailedWith('output_truncated');
+        $this->assertFailedWith('output_truncated (model: gemini-3.5-flash-lite)');
     }
 
     public function test_missing_grounding_fails_without_saving(): void
     {
         $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
-        $this->fakeGemini([$this->geminiBody($research), $this->geminiBody($research)]);
+        $this->fakeGemini([$this->geminiBody($this->prose()), $this->geminiBody($research)]);
 
         $this->runJob();
 
-        // UT-P01-03（R-P01-09）
-        $this->assertFailedWith('grounded_unverified');
+        // UT-P01-03（R-P01-09）。理由コードに検証エラーの詳細とモデル名が続く。
+        // groundingMetadata 自体が無い場合は missing と記録される
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: missing (model: gemini-3.5-flash-lite)');
+    }
+
+    public function test_grounding_metadata_without_records_fails_with_present_detail(): void
+    {
+        // groundingMetadata はあるが検索の記録が無い場合は、無い場合（missing）と別の文言で記録される（診断用）
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $metadata = ['webSearchQueries' => ['株式会社サンプル精機']];
+        $this->fakeGemini([
+            $this->geminiBody($research, 'STOP', $metadata),
+            $this->geminiBody($research),
+            $this->geminiBody($research),
+        ]);
+
+        $this->runJob();
+
+        Http::assertSentCount(3);
+        $this->assertFailedWith('grounded_unverified: groundingMetadata: present but no search entry point and no grounding chunks (groundingChunks=0, searchEntryPoint=なし) (model: gemini-3.5-flash-lite)');
+    }
+
+    public function test_meta_in_format_output_is_repaired_once(): void
+    {
+        // meta は AI に書かせない。整形結果に meta が混ざっていたら Schema 違反として修復し、
+        // 直れば保存する（meta はサーバー側で入れる）
+        $withMeta = $this->research();
+        $withMeta['meta'] = ['provider' => 'gemini', 'model' => 'gemini-2.5', 'grounded' => false, 'retrieved_at' => '2026-12-02T10:00:00+09:00'];
+        $withMetaText = json_encode($withMeta, JSON_UNESCAPED_UNICODE);
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([
+            $this->geminiBody($this->prose(), 'STOP', $this->grounding()),
+            $this->geminiBody($withMetaText),
+            $this->geminiBody($research),
+        ]);
+
+        $this->runJob();
+
+        Http::assertSentCount(3);
+        $repair = Http::recorded()[2][0]->data();
+        $this->assertStringContainsString('/meta: is not allowed', $repair['contents'][0]['parts'][0]['text']);
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+        $this->assertDatabaseHas('companies', ['id' => $this->companyId, 'research_business_overview' => '精密部品の設計・製造を行う企業。']);
     }
 
     public function test_quota_error_fails_without_retry_or_fallback(): void
@@ -370,7 +428,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-05（429）
         Http::assertSentCount(1);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_quota_or_cost_cap');
+        $this->assertFailedWith('gemini_quota_or_cost_cap (model: gemini-3.5-flash-lite)');
     }
 
     public function test_transient_error_is_retried_once_then_fails(): void
@@ -382,7 +440,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-05（503）
         Http::assertSentCount(2);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_transient_failure');
+        $this->assertFailedWith('gemini_transient_failure (model: gemini-3.5-flash-lite)');
     }
 
     public function test_forbidden_fails_closed(): void
@@ -394,7 +452,7 @@ class ResearchCompanyJobTest extends TestCase
         // UT-P01-06
         Http::assertSentCount(1);
         $this->assertNoWorkersAi();
-        $this->assertFailedWith('gemini_configuration_error');
+        $this->assertFailedWith('gemini_configuration_error (model: gemini-3.5-flash-lite)');
     }
 
     public function test_login_secret_in_input_blocks_sending(): void
@@ -439,14 +497,57 @@ class ResearchCompanyJobTest extends TestCase
         $this->assertDatabaseCount('error_logs', 0);
     }
 
-    public function test_recent_research_completes_without_calling_ai(): void
+    public function test_research_finished_by_another_job_completes_without_calling_ai(): void
     {
-        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subDays(3)]);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()->subMinutes(2)]);
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => now()->subMinute()]);
         Http::fake();
 
         $this->runJob();
 
         Http::assertNothingSent();
         $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_research_within_30_days_is_redone(): void
+    {
+        // 決定A-2（単体テスト設計書 No.444）：30日以内の研究結果があっても、このジョブより前の研究なら作り直す
+        $previous = now()->subDays(3);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()]);
+        DB::table('companies')->where('id', $this->companyId)->update(['research_generated_at' => $previous]);
+        $research = json_encode($this->research(), JSON_UNESCAPED_UNICODE);
+        $this->fakeGemini([$this->geminiBody($this->prose(), 'STOP', $this->grounding()), $this->geminiBody($research)]);
+
+        $this->runJob();
+
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'generativelanguage.googleapis.com'));
+        $generatedAt = DB::table('companies')->where('id', $this->companyId)->value('research_generated_at');
+        $this->assertTrue(Carbon::parse($generatedAt)->greaterThan($previous));
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '完了']);
+    }
+
+    public function test_failed_redo_keeps_previous_research(): void
+    {
+        // 決定A-4：作り直しに失敗しても、前の研究結果・検索候補・出典は変えない
+        $previous = now()->subDays(3);
+        DB::table('ai_jobs')->where('id', $this->aiJobId)->update(['created_at' => now()]);
+        DB::table('companies')->where('id', $this->companyId)->update([
+            'research_business_overview' => '前の事業概要',
+            'research_generated_at' => $previous,
+            'search_suggestions_html' => '<div>前の候補</div>',
+            'source_links' => json_encode(['https://example.invalid/old']),
+        ]);
+        $this->fakeGemini([429]);
+
+        $this->runJob();
+
+        $this->assertDatabaseHas('ai_jobs', ['id' => $this->aiJobId, 'status' => '失敗']);
+        $this->assertDatabaseHas('companies', [
+            'id' => $this->companyId,
+            'research_business_overview' => '前の事業概要',
+            'research_generated_at' => $previous,
+            'search_suggestions_html' => '<div>前の候補</div>',
+        ]);
+        $this->assertSame(['https://example.invalid/old'], json_decode((string) DB::table('companies')->where('id', $this->companyId)->value('source_links'), true));
     }
 }

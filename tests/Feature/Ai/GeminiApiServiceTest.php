@@ -81,6 +81,36 @@ class GeminiApiServiceTest extends TestCase
         });
     }
 
+    public function test_generate_content_omits_thinking_config_when_budget_is_null(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [[
+                    'content' => ['parts' => [['text' => 'answer']]],
+                    'finishReason' => 'STOP',
+                ]],
+            ]),
+        ]);
+
+        app(GeminiApiService::class)->generateContent('system-text', 'user-text', [
+            'timeout' => 15,
+            'temperature' => 0.6,
+            'top_p' => 0.95,
+            'max_output_tokens' => 8192,
+            'thinking_budget' => null,
+        ]);
+
+        Http::assertSent(function (Request $request): bool {
+            $body = json_decode($request->body(), true);
+
+            return $body['generationConfig'] === [
+                'temperature' => 0.6,
+                'topP' => 0.95,
+                'maxOutputTokens' => 8192,
+            ];
+        });
+    }
+
     public function test_generate_content_sends_json_schema_without_schema_keyword(): void
     {
         Http::fake([
@@ -103,6 +133,51 @@ class GeminiApiServiceTest extends TestCase
             return $body['generationConfig'] === [
                 'responseMimeType' => 'application/json',
                 'responseJsonSchema' => ['type' => 'object'],
+            ] && ! array_key_exists('tools', $body);
+        });
+    }
+
+    public function test_generate_content_strips_length_constraints_from_sent_schema(): void
+    {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::response([
+                'candidates' => [['content' => ['parts' => [['text' => '{}']]], 'finishReason' => 'STOP']],
+            ]),
+        ]);
+
+        app(GeminiApiService::class)->generateContent('system-text', 'user-text', [
+            'timeout' => 10,
+            'json_schema' => [
+                '$schema' => 'https://json-schema.org/draft/2020-12/schema',
+                'type' => 'object',
+                'maxProperties' => 5,
+                'properties' => [
+                    'title' => ['type' => 'string', 'maxLength' => 100, 'minLength' => 1, 'pattern' => '^.+$'],
+                    'tags' => ['type' => 'array', 'maxItems' => 3, 'minItems' => 1, 'items' => ['type' => 'string', 'maxLength' => 20]],
+                    'score' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10],
+                ],
+                '$defs' => [
+                    'item' => ['type' => 'string', 'maxLength' => 50],
+                ],
+            ],
+        ]);
+
+        Http::assertSent(function (Request $request): bool {
+            $body = $request->data();
+
+            return $body['generationConfig'] === [
+                'responseMimeType' => 'application/json',
+                'responseJsonSchema' => [
+                    'type' => 'object',
+                    'properties' => [
+                        'title' => ['type' => 'string', 'pattern' => '^.+$'],
+                        'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+                        'score' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10],
+                    ],
+                    '$defs' => [
+                        'item' => ['type' => 'string'],
+                    ],
+                ],
             ] && ! array_key_exists('tools', $body);
         });
     }

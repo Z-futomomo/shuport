@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\EntrySheet;
 use App\Support\Supabase\JwtVerifier;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -178,6 +179,28 @@ class EntrySheetPdfApiTest extends TestCase
             "filename*=utf-8''".rawurlencode('株式会社_テスト_商事_本選考_ES_.pdf'),
             $disposition
         );
+    }
+
+    public function test_pdf_layout_has_blank_profile_fields_and_char_counts(): void
+    {
+        $entrySheet = EntrySheet::with(['company', 'answers'])->findOrFail($this->entrySheetId);
+        $html = view('entry-sheets.pdf', ['entrySheet' => $entrySheet])->render();
+
+        $this->assertStringContainsString('エントリーシート', $html);
+        $this->assertStringContainsString('株式会社テスト', $html);
+        $this->assertStringContainsString('本選考用ES', $html);
+
+        // 個人情報の欄は見出しだけを置き、値は空欄で出す
+        $this->assertSame(1, preg_match('/<table class="profile">(.*?)<\/table>/s', $html, $matches));
+        foreach (['ふりがな', '氏名', '生年月日', '性別', '住所', '電話番号', 'メールアドレス', '学歴', '資格'] as $label) {
+            $this->assertStringContainsString('>'.$label.'</th>', $matches[1]);
+        }
+        $this->assertSame(0, preg_match('/<td[^>]*>\s*[^<\s]/u', $matches[1]));
+
+        // 設問の見出しの右に「回答の文字数 / 最大文字数」を出す。AI の初案は出さない
+        $this->assertStringContainsString('13 / 400文字', $html);
+        $this->assertStringContainsString('0 / 400文字', $html);
+        $this->assertStringNotContainsString('AIの初案です。', $html);
     }
 
     public function test_pdf_for_other_users_entry_sheet_is_404(): void

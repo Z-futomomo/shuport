@@ -284,6 +284,21 @@ class CompaniesCoreApiTest extends TestCase
         $response->assertStatus(404);
     }
 
+    public function test_research_accepts_company_with_recent_research(): void
+    {
+        // 決定A-2（2026年12月8日）：30日以内の研究結果がある企業でも、受け付けて作り直す
+        $this->geminiAvailable();
+        $company = $this->makeCompany($this->userId);
+        DB::table('companies')->where('id', $company->id)->update(['research_generated_at' => now()->subDays(3)]);
+        $logs = DB::table('ai_usage_logs')->where('purpose', '企業研究')->count();
+
+        $response = $this->postJson("/api/v1/companies/{$company->id}/research", [], $this->headers($this->userId));
+
+        $response->assertStatus(202);
+        Queue::assertPushed(ResearchCompanyJob::class, fn (ResearchCompanyJob $job): bool => $job->companyId === $company->id);
+        $this->assertSame($logs + 1, DB::table('ai_usage_logs')->where('purpose', '企業研究')->count());
+    }
+
     public function test_topics_refresh_when_ai_unavailable_returns_200_unavailable(): void
     {
         config(['ai.gemini.api_key' => null]);

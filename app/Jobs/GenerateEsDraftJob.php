@@ -70,7 +70,7 @@ class GenerateEsDraftJob extends AiJobBase
         'temperature' => 0.6,
         'top_p' => 0.95,
         'max_output_tokens' => 8192,
-        'thinking_budget' => 0,
+        'thinking_budget' => null,
     ];
 
     /** 入力に入れてよいキー（4.11 3.3.3、2.4.4 の C-03）。free_entries は「自由」の設問があるときだけ */
@@ -167,7 +167,9 @@ class GenerateEsDraftJob extends AiJobBase
         } catch (AiServiceException $e) {
             $this->failWithReason($e->getMessage(), '外部サービス');
         } catch (InvalidAiResponseException $e) {
-            $this->failWithReason($e->reason, '外部サービス');
+            // 検証エラーの詳細（パスと理由）も理由コードに続けて error_logs に残す。
+            // 理由コードだけでは切り分けられない失敗の原因を特定するため（API-11 の応答は変えない）
+            $this->failWithReason($e->reason.($e->errors !== [] ? ': '.implode('; ', $e->errors) : ''), '外部サービス');
         } catch (PiiLeakBlockedException $e) {
             $this->failWithReason($e->getMessage(), 'バックグラウンド処理');
         } catch (Throwable $e) {

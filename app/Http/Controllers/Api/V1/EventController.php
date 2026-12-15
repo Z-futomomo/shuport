@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Http\Controllers\Api\V1\Concerns\ResolvesOwnCompany;
 use App\Http\Controllers\Controller;
-use App\Models\Company;
 use App\Models\Event;
 use App\Support\ProblemDetails;
 use Carbon\CarbonImmutable;
@@ -13,6 +13,8 @@ use Illuminate\Validation\Rule;
 
 class EventController extends Controller
 {
+    use ResolvesOwnCompany;
+
     /**
      * API-28 予定一覧取得: 期間を指定して予定の一覧を返す（カレンダー No.8）。
      * start・end は必須（日本時間の暦日）。指定期間と重なる予定を、
@@ -171,27 +173,6 @@ class EventController extends Controller
         }
 
         return $event;
-    }
-
-    /**
-     * company_id が指す自分の企業を返す。指定が無ければ null、
-     * 他人の企業・存在しない企業は 404 の problem+json。
-     */
-    private function resolveCompany(Request $request, ?string $companyId): Company|JsonResponse|null
-    {
-        if ($companyId === null) {
-            return null;
-        }
-
-        $company = Company::query()
-            ->where('user_id', $request->user()->id)
-            ->find($companyId);
-
-        if ($company === null) {
-            return ProblemDetails::response(404, '企業が見つかりません', $request);
-        }
-
-        return $company;
     }
 
     /**

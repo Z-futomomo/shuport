@@ -98,12 +98,10 @@ class EntrySheetController extends Controller
 
         $user = $request->user();
 
-        $entrySheet = EntrySheet::query()
-            ->whereHas('company', fn ($query) => $query->where('user_id', $user->id))
-            ->find($entrySheetId);
+        $entrySheet = $this->ownEntrySheet($request, $entrySheetId);
 
-        if ($entrySheet === null) {
-            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        if ($entrySheet instanceof JsonResponse) {
+            return $entrySheet;
         }
 
         // 同じ ES の二重投入を防ぐ（4.10 2.4）。確認から投入までをロックの中で行う。
@@ -150,13 +148,10 @@ class EntrySheetController extends Controller
      */
     public function show(Request $request, string $entrySheetId): JsonResponse
     {
-        $entrySheet = EntrySheet::query()
-            ->whereHas('company', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with(['company', 'answers'])
-            ->find($entrySheetId);
+        $entrySheet = $this->ownEntrySheet($request, $entrySheetId);
 
-        if ($entrySheet === null) {
-            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        if ($entrySheet instanceof JsonResponse) {
+            return $entrySheet;
         }
 
         return response()->json(['data' => $this->toApiArray($entrySheet)]);
@@ -168,15 +163,10 @@ class EntrySheetController extends Controller
      */
     public function update(UpdateEntrySheetRequest $request, string $entrySheetId): JsonResponse
     {
-        $user = $request->user();
+        $entrySheet = $this->ownEntrySheet($request, $entrySheetId);
 
-        $entrySheet = EntrySheet::query()
-            ->where('id', $entrySheetId)
-            ->whereHas('company', fn ($q) => $q->where('user_id', $user->id))
-            ->first();
-
-        if ($entrySheet === null) {
-            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        if ($entrySheet instanceof JsonResponse) {
+            return $entrySheet;
         }
 
         $questions = $request->validated('questions');
@@ -243,13 +233,10 @@ class EntrySheetController extends Controller
      */
     public function pdf(Request $request, string $entrySheetId): Response
     {
-        $entrySheet = EntrySheet::query()
-            ->whereHas('company', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with(['company', 'answers'])
-            ->find($entrySheetId);
+        $entrySheet = $this->ownEntrySheet($request, $entrySheetId);
 
-        if ($entrySheet === null) {
-            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        if ($entrySheet instanceof JsonResponse) {
+            return $entrySheet;
         }
 
         // 個人情報欄の学歴・資格はマイページから出す。未登録・未入力でも出力は止めず、空欄にする
@@ -283,6 +270,22 @@ class EntrySheetController extends Controller
         );
 
         return $pdf->download($this->pdfFilename($entrySheet));
+    }
+
+    /**
+     * 自分の ES を返す。他人の ES・存在しない ES は 404 の problem+json。
+     */
+    private function ownEntrySheet(Request $request, string $entrySheetId): EntrySheet|JsonResponse
+    {
+        $entrySheet = EntrySheet::query()
+            ->whereHas('company', fn ($query) => $query->where('user_id', $request->user()->id))
+            ->find($entrySheetId);
+
+        if ($entrySheet === null) {
+            return ProblemDetails::response(404, 'ESが見つかりません', $request);
+        }
+
+        return $entrySheet;
     }
 
     /**

@@ -375,30 +375,41 @@ export default async function init() {
                 band.textContent = `${eventRange} ${event.title}`;
                 bands.append(band);
             } else {
-                for (let i = 0; i < 42; i += 7) {
-                    const weekStart = addDays(start, i);
-                    const weekEnd = addDays(start, i + 6);
-                    if (eventEnd < weekStart || eventStart > weekEnd) continue;
-                    const segmentStart = eventStart < weekStart ? weekStart : eventStart;
-                    const segmentEnd = eventEnd > weekEnd ? weekEnd : eventEnd;
-                    let startIndex = 0;
-                    let endIndex = 6;
-                    for (let j = 0; j < 7; j += 1) {
-                        const dateStr = addDays(weekStart, j);
-                        if (dateStr === segmentStart) startIndex = j;
-                        if (dateStr === segmentEnd) endIndex = j;
+                const { y, m } = parseDateStr(cursor);
+                const monthStart = fmt(y, m, 1);
+                const nextMonth = new Date(Date.UTC(y, m, 1));
+                const monthEnd = addDays(fmt(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth() + 1, 1), -1);
+                const visibleMonthStart = eventStart < monthStart ? monthStart : eventStart;
+                const visibleMonthEnd = eventEnd > monthEnd ? monthEnd : eventEnd;
+                if (visibleMonthStart <= visibleMonthEnd) {
+                    for (let i = 0; i < 42; i += 7) {
+                        const weekStart = addDays(start, i);
+                        const weekEnd = addDays(start, i + 6);
+                        if (visibleMonthEnd < weekStart || visibleMonthStart > weekEnd) continue;
+                        const segmentStart = visibleMonthStart < weekStart ? weekStart : visibleMonthStart;
+                        const segmentEnd = visibleMonthEnd > weekEnd ? weekEnd : visibleMonthEnd;
+                        let startIndex = 0;
+                        let endIndex = 6;
+                        for (let j = 0; j < 7; j += 1) {
+                            const dateStr = addDays(weekStart, j);
+                            if (dateStr === segmentStart) startIndex = j;
+                            if (dateStr === segmentEnd) endIndex = j;
+                        }
+                        const segmentStartInfo = parseDateStr(segmentStart);
+                        const segmentEndInfo = parseDateStr(segmentEnd);
+                        const segmentRange = `${segmentStartInfo.m}/${segmentStartInfo.d} 〜 ${segmentEndInfo.m}/${segmentEndInfo.d}`;
+                        const segment = el('button', `${segmentRange} ${event.title}`, {
+                            type: 'button',
+                            class: 'calendar-band',
+                        });
+                        segment.addEventListener('click', () =>
+                            openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
+                        );
+                        segment.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
+                        const row = el('div', null, { class: 'calendar-band-row' });
+                        row.append(segment);
+                        bands.append(row);
                     }
-                    const segment = el('button', `${eventRange} ${event.title}`, {
-                        type: 'button',
-                        class: 'calendar-band',
-                    });
-                    segment.addEventListener('click', () =>
-                        openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
-                    );
-                    segment.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
-                    const row = el('div', null, { class: 'calendar-band-row' });
-                    row.append(segment);
-                    bands.append(row);
                 }
             }
         });

@@ -629,15 +629,13 @@ export default async function init() {
         view = "day";
         load();
     });
-    document
-        .getElementById("btn-add-event")
-        ?.addEventListener("click", () =>
-            openEventForm({
-                date: todayJst(),
-                onSaved: load,
-                onOverlap: showOverlap,
-            }),
-        );
+    document.getElementById("btn-add-event")?.addEventListener("click", () =>
+        openEventForm({
+            date: todayJst(),
+            onSaved: load,
+            onOverlap: showOverlap,
+        }),
+    );
 
     // 保存時に重なりの警告が返ったら、上部に知らせる（API-29・30 は保存してから warnings で返す）
     function showOverlap() {

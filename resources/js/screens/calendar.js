@@ -377,6 +377,17 @@ export default async function init() {
                     (event) => event.start_at.slice(0, 10) <= weekEnd && effectiveEndDate(event) >= weekStart,
                 );
                 let maxLane = -1;
+                weekEvents.forEach((event) => {
+                    const lane = laneByEventId.get(event.id);
+                    if (lane > maxLane) maxLane = lane;
+                });
+                if (weekEvents.length > 0) {
+                    // 帯の段の後ろは週全体を白にして、カレンダーが1枚のまま帯が中にある形にする
+                    const bandBg = el('div', null, { class: 'calendar-month-band-bg', 'aria-hidden': 'true' });
+                    bandBg.style.gridColumn = '1 / -1';
+                    bandBg.style.gridRow = `2 / ${maxLane + 3}`;
+                    weekGrid.append(bandBg);
+                }
 
                 weekEvents.forEach((event) => {
                     const eventStart = event.start_at.slice(0, 10);
@@ -384,7 +395,6 @@ export default async function init() {
                     const segmentStart = eventStart < weekStart ? weekStart : eventStart;
                     const segmentEnd = eventEnd > weekEnd ? weekEnd : eventEnd;
                     const lane = laneByEventId.get(event.id);
-                    if (lane > maxLane) maxLane = lane;
 
                     const startIndex = dates.indexOf(segmentStart);
                     const endIndex = dates.indexOf(segmentEnd);

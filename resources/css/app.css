@@ -171,8 +171,12 @@
 .calendar-band-month {
     z-index: 1;
     align-self: stretch;
-    margin: 0.125rem 0.375rem;
+    margin: 0.125rem;
     text-align: center;
+}
+
+.calendar-month-band-bg {
+    background: #ffffff;
 }
 
 .calendar-weekdays {

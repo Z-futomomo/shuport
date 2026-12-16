@@ -67,6 +67,7 @@ export default async function init() {
     const notice = document.getElementById('calendar-notice');
     // 日付ごとのマス（予定のチップを後から差し込むため、枠の描画時に控える）
     let cellsByDate = new Map();
+    let monthWeeks = [];
     // 読み込みの世代。古い読み込みの結果は画面に反映しない
     let loadSeq = 0;
 
@@ -155,6 +156,7 @@ export default async function init() {
     function renderGridSkeleton(start) {
         grid.replaceChildren();
         cellsByDate = new Map();
+        monthWeeks = [];
         grid.classList.toggle('calendar-day-view', view === 'day');
         grid.classList.toggle('calendar-week-view', view === 'week');
         if (bands) {
@@ -246,6 +248,9 @@ export default async function init() {
                 weekGrid.append(cell);
                 cellsByDate.set(dateStr, cell);
             });
+            const overlay = el('div', null, { class: 'calendar-month-overlay' });
+            weekGrid.append(overlay);
+            monthWeeks.push({ dates, overlay });
             grid.append(weekGrid);
         }
     }
@@ -297,11 +302,8 @@ export default async function init() {
         }
         cellsByDate.forEach((cell, dateStr) => {
             events
-                .filter((e) => {
-                    const startDate = e.start_at.slice(0, 10);
-                    if (dateStr === startDate) return true;
-                    return isBandEvent(e) && dateStr > startDate && dateStr <= effectiveEndDate(e);
-                })
+                .filter((e) => e.start_at.slice(0, 10) === dateStr)
+                .filter((e) => !isBandEvent(e))
                 .slice(0, 3)
                 .forEach((event) => {
                     const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip', 'data-event-id': event.id });
@@ -358,6 +360,61 @@ export default async function init() {
     function renderMultiDayBands() {
         if (view === 'month') {
             if (bands) bands.hidden = true;
+            // カレンダーの枠はそのままにして、予定の層を上に重ねる。日をまたぐ予定は週の層の上に1本で置き、
+            // ふつうの予定はその下に流れるよう、マスの上の余白を層の高さぶん空ける
+            const bandEvents = events
+                .filter((event) => isBandEvent(event))
+                .sort(
+                    (a, b) =>
+                        a.start_at.localeCompare(b.start_at) ||
+                        effectiveEndDate(b).localeCompare(effectiveEndDate(a)),
+                );
+            const laneEndsAll = [];
+            const laneByEventId = new Map();
+            bandEvents.forEach((event) => {
+                const startDate = event.start_at.slice(0, 10);
+                let lane = laneEndsAll.findIndex((laneEnd) => laneEnd < startDate);
+                if (lane === -1) lane = laneEndsAll.length;
+                laneEndsAll[lane] = effectiveEndDate(event);
+                laneByEventId.set(event.id, lane);
+            });
+
+            monthWeeks.forEach(({ dates, overlay }) => {
+                overlay.replaceChildren();
+                const weekStart = dates[0];
+                const weekEnd = dates[6];
+                const weekEvents = bandEvents.filter(
+                    (event) => event.start_at.slice(0, 10) <= weekEnd && effectiveEndDate(event) >= weekStart,
+                );
+                let maxLane = -1;
+                weekEvents.forEach((event) => {
+                    const eventStart = event.start_at.slice(0, 10);
+                    const eventEnd = effectiveEndDate(event);
+                    const segmentStart = eventStart < weekStart ? weekStart : eventStart;
+                    const segmentEnd = eventEnd > weekEnd ? weekEnd : eventEnd;
+                    const lane = laneByEventId.get(event.id);
+                    if (lane > maxLane) maxLane = lane;
+                    const startInfo = parseDateStr(eventStart);
+                    const endInfo = parseDateStr(eventEnd);
+                    const bar = el('button', event.title, {
+                        type: 'button',
+                        class: 'calendar-band calendar-overlay-bar',
+                        'data-event-id': event.id,
+                        'aria-label': `${startInfo.m}/${startInfo.d} 〜 ${endInfo.m}/${endInfo.d} ${event.title}`,
+                    });
+                    bar.style.gridColumn = `${dates.indexOf(segmentStart) + 1} / ${dates.indexOf(segmentEnd) + 2}`;
+                    bar.style.gridRow = String(lane + 1);
+                    bar.addEventListener('click', () =>
+                        openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
+                    );
+                    overlay.append(bar);
+                });
+                const lanes = maxLane + 1;
+                dates.forEach((dateStr) => {
+                    const cell = cellsByDate.get(dateStr);
+                    if (cell) cell.style.paddingTop = lanes > 0 ? `${0.375 + lanes * 1.625}rem` : '';
+                });
+            });
             return;
         }
         if (!bands) return;
@@ -384,22 +441,20 @@ export default async function init() {
             const eventEndInfo = parseDateStr(eventEnd);
             const eventRange = `${eventStartInfo.m}/${eventStartInfo.d} 〜 ${eventEndInfo.m}/${eventEndInfo.d}`;
             if (view === 'week') {
-                const row = el('div', null, { class: 'calendar-band-row-week' });
+                const band = el('button', `${eventRange} ${event.title}`, { type: 'button', class: 'calendar-band calendar-band-week', 'data-event-id': event.id });
+                band.addEventListener('click', () =>
+                    openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
+                );
+                let startIndex = 0;
+                let endIndex = 6;
                 for (let i = 0; i < 7; i += 1) {
                     const dateStr = addDays(start, i);
-                    if (dateStr < visibleStart || dateStr > visibleEnd) continue;
-                    const chip = el('button', event.title, {
-                        type: 'button',
-                        class: 'calendar-band calendar-band-week',
-                        'data-event-id': event.id,
-                        'aria-label': `${eventRange} ${event.title}`,
-                    });
-                    chip.style.gridColumn = `${i + 2} / ${i + 3}`;
-                    chip.addEventListener('click', () =>
-                        openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
-                    );
-                    row.append(chip);
+                    if (dateStr === visibleStart) startIndex = i;
+                    if (dateStr === visibleEnd) endIndex = i;
                 }
+                band.style.gridColumn = `${startIndex + 2} / ${endIndex + 3}`;
+                const row = el('div', null, { class: 'calendar-band-row-week' });
+                row.append(band);
                 bands.append(row);
             } else if (view === 'day') {
                 const band = el('button', `${eventRange} ${event.title}`, { type: 'button', class: 'calendar-band', 'data-event-id': event.id });

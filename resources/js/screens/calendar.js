@@ -257,7 +257,7 @@ export default async function init() {
                 if (!lane) continue;
                 events
                     .filter((e) => e.start_at.slice(0, 10) === cursor)
-                    .filter((e) => !hasMultiDaySpan(e))
+                    .filter((e) => !isBandEvent(e))
                     .filter((e) => Number(e.start_at.slice(11, 13)) === hour)
                     .forEach((event) => {
                         appendHourEvent(lane, event, hour, 1);
@@ -278,7 +278,7 @@ export default async function init() {
                     if (!lane) continue;
                     events
                         .filter((e) => e.start_at.slice(0, 10) === dateStr)
-                        .filter((e) => !hasMultiDaySpan(e))
+                        .filter((e) => !isBandEvent(e))
                         .filter((e) => Number(e.start_at.slice(11, 13)) >= hour)
                         .filter((e) => Number(e.start_at.slice(11, 13)) < hour + 3)
                         .forEach((event) => {
@@ -295,7 +295,7 @@ export default async function init() {
         cellsByDate.forEach((cell, dateStr) => {
             events
                 .filter((e) => e.start_at.slice(0, 10) === dateStr)
-                .filter((e) => !hasMultiDaySpan(e))
+                .filter((e) => !isBandEvent(e))
                 .slice(0, 3)
                 .forEach((event) => {
                     const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip', 'data-event-id': event.id });
@@ -324,31 +324,67 @@ export default async function init() {
         lane.append(chip);
     }
 
+    // 終わりが翌日の0時ちょうどの予定は、その日のうちに終わるものとして扱う
+    function effectiveEndDate(event) {
+        if (!event.end_at) return event.start_at.slice(0, 10);
+        const endDate = event.end_at.slice(0, 10);
+        const endTime = event.end_at.slice(11);
+        if ((endTime === '00:00:00' || endTime === '00:00') && endDate > event.start_at.slice(0, 10)) {
+            return addDays(endDate, -1);
+        }
+        return endDate;
+    }
+
     function hasMultiDaySpan(event) {
         if (!event.end_at) return false;
-        return event.end_at.slice(0, 10) !== event.start_at.slice(0, 10);
+        return effectiveEndDate(event) !== event.start_at.slice(0, 10);
+    }
+
+    // 帯で出す予定か。日をまたいでも24時間に満たない短い予定は帯にせず、開始日の予定として出す
+    function isBandEvent(event) {
+        if (!hasMultiDaySpan(event)) return false;
+        const startDate = event.start_at.slice(0, 10);
+        if (effectiveEndDate(event) !== addDays(startDate, 1)) return true;
+        const ms = Date.parse(event.end_at.replace(' ', 'T')) - Date.parse(event.start_at.replace(' ', 'T'));
+        return ms >= 24 * 60 * 60 * 1000;
     }
 
     function renderMultiDayBands() {
         if (view === 'month') {
             if (bands) bands.hidden = true;
+            // 帯の段は月全体で割り当てる。同じ予定が週をまたいでも同じ段に並び、帯がつながって見える
+            const bandEvents = events
+                .filter((event) => isBandEvent(event))
+                .sort(
+                    (a, b) =>
+                        a.start_at.localeCompare(b.start_at) ||
+                        effectiveEndDate(b).localeCompare(effectiveEndDate(a)),
+                );
+            const laneEndsAll = [];
+            const laneByEventId = new Map();
+            bandEvents.forEach((event) => {
+                const startDate = event.start_at.slice(0, 10);
+                let lane = laneEndsAll.findIndex((laneEnd) => laneEnd < startDate);
+                if (lane === -1) lane = laneEndsAll.length;
+                laneEndsAll[lane] = effectiveEndDate(event);
+                laneByEventId.set(event.id, lane);
+            });
+
             monthWeeks.forEach(({ grid: weekGrid, dates }) => {
                 const weekStart = dates[0];
                 const weekEnd = dates[6];
-                const weekEvents = events
-                    .filter((event) => hasMultiDaySpan(event))
-                    .filter((event) => event.start_at.slice(0, 10) <= weekEnd && event.end_at.slice(0, 10) >= weekStart)
-                    .sort((a, b) => a.start_at.localeCompare(b.start_at) || a.end_at.localeCompare(b.end_at));
-                const laneEnds = [];
+                const weekEvents = bandEvents.filter(
+                    (event) => event.start_at.slice(0, 10) <= weekEnd && effectiveEndDate(event) >= weekStart,
+                );
+                let maxLane = -1;
 
                 weekEvents.forEach((event) => {
                     const eventStart = event.start_at.slice(0, 10);
-                    const eventEnd = event.end_at.slice(0, 10);
+                    const eventEnd = effectiveEndDate(event);
                     const segmentStart = eventStart < weekStart ? weekStart : eventStart;
                     const segmentEnd = eventEnd > weekEnd ? weekEnd : eventEnd;
-                    let lane = laneEnds.findIndex((laneEnd) => laneEnd < segmentStart);
-                    if (lane === -1) lane = laneEnds.length;
-                    laneEnds[lane] = segmentEnd;
+                    const lane = laneByEventId.get(event.id);
+                    if (lane > maxLane) maxLane = lane;
 
                     const startIndex = dates.indexOf(segmentStart);
                     const endIndex = dates.indexOf(segmentEnd);
@@ -368,7 +404,7 @@ export default async function init() {
                     weekGrid.append(band);
                 });
 
-                const eventsRow = laneEnds.length + 2;
+                const eventsRow = weekEvents.length === 0 ? 2 : maxLane + 2;
                 dates.forEach((dateStr, index) => {
                     const cell = el('div', null, { class: 'calendar-month-events' });
                     cell.style.gridRow = String(eventsRow);
@@ -391,9 +427,9 @@ export default async function init() {
         }
         const { start, end } = range();
         const multiDayEvents = events.filter((event) => {
-            if (!hasMultiDaySpan(event)) return false;
+            if (!isBandEvent(event)) return false;
             const eventStart = event.start_at.slice(0, 10);
-            const eventEnd = event.end_at.slice(0, 10);
+            const eventEnd = effectiveEndDate(event);
             return eventStart <= end && eventEnd >= start;
         });
         if (multiDayEvents.length === 0) {
@@ -403,7 +439,7 @@ export default async function init() {
         bands.hidden = false;
         multiDayEvents.forEach((event) => {
             const eventStart = event.start_at.slice(0, 10);
-            const eventEnd = event.end_at.slice(0, 10);
+            const eventEnd = effectiveEndDate(event);
             const visibleStart = eventStart < start ? start : eventStart;
             const visibleEnd = eventEnd > end ? end : eventEnd;
             const eventStartInfo = parseDateStr(eventStart);

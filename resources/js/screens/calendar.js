@@ -404,7 +404,7 @@ export default async function init() {
                     weekGrid.append(band);
                 });
 
-                const eventsRow = weekEvents.length === 0 ? 2 : maxLane + 2;
+                const eventsRow = weekEvents.length === 0 ? 2 : maxLane + 3;
                 dates.forEach((dateStr, index) => {
                     const cell = el('div', null, { class: 'calendar-month-events' });
                     cell.style.gridRow = String(eventsRow);

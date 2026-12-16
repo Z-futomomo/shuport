@@ -1,4 +1,5 @@
 import { api } from '../lib/api.js';
+import { highlight, showToast } from '../lib/feedback.js';
 import { openEventForm } from './modals/event-form.js';
 
 // No.8 スケジュール カレンダー（画面詳細設計書「マイページ・企業管理・スケジュール」v0.4 6章）。
@@ -174,7 +175,7 @@ export default async function init() {
                     'aria-label': `${cursor} ${time}に予定を登録`,
                 });
                 lane.onclick = () =>
-                    openEventForm({ date: cursor, time, onSaved: load, onOverlap: showOverlap });
+                    openEventForm({ date: cursor, time, onSaved: afterSave, onOverlap: showOverlap });
                 row.append(lane);
                 grid.append(row);
                 cellsByDate.set(`${cursor}T${time}`, lane);
@@ -195,7 +196,7 @@ export default async function init() {
                     el('span', WEEKDAYS[i], { class: 'calendar-weekday-name' }),
                     el('span', `${d}日`, { class: 'calendar-weekday-date' }),
                 );
-                weekday.onclick = () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap });
+                weekday.onclick = () => openEventForm({ date: dateStr, onSaved: afterSave, onOverlap: showOverlap });
                 if (dateStr === todayJst()) weekday.classList.add('is-today');
                 grid.append(weekday);
             }
@@ -210,7 +211,7 @@ export default async function init() {
                         'aria-label': `${dateStr} ${time}に予定を登録`,
                     });
                     lane.onclick = () =>
-                        openEventForm({ date: dateStr, time, onSaved: load, onOverlap: showOverlap });
+                        openEventForm({ date: dateStr, time, onSaved: afterSave, onOverlap: showOverlap });
                     grid.append(lane);
                     cellsByDate.set(`${dateStr}T${time}`, lane);
                 }
@@ -235,7 +236,7 @@ export default async function init() {
                 if (m !== cursorMonth) dayCell.classList.add('is-outside');
                 if (dateStr === today) dayCell.classList.add('is-today');
                 const dayBtn = el('button', String(d), { type: 'button', class: 'calendar-daynum' });
-                dayBtn.addEventListener('click', () => openEventForm({ date: dateStr, onSaved: load, onOverlap: showOverlap }));
+                dayBtn.addEventListener('click', () => openEventForm({ date: dateStr, onSaved: afterSave, onOverlap: showOverlap }));
                 dayCell.append(dayBtn);
                 weekGrid.append(dayCell);
                 dates.push(dateStr);
@@ -261,7 +262,7 @@ export default async function init() {
                     .forEach((event) => {
                         appendHourEvent(lane, event, hour, 1);
                         lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
-                        lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                        lane.onclick = () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap });
                     });
             }
             renderList();
@@ -283,7 +284,7 @@ export default async function init() {
                         .forEach((event) => {
                             appendHourEvent(lane, event, hour, 3);
                             lane.setAttribute('aria-label', `${timeOf(event.start_at)} ${event.title}を編集`);
-                            lane.onclick = () => openEventForm({ event, onSaved: load, onOverlap: showOverlap });
+                            lane.onclick = () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap });
                         });
                 }
             }
@@ -297,9 +298,9 @@ export default async function init() {
                 .filter((e) => !hasMultiDaySpan(e))
                 .slice(0, 3)
                 .forEach((event) => {
-                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip' });
+                    const chip = el('button', `${timeOf(event.start_at)} ${event.title}`, { type: 'button', class: 'calendar-chip', 'data-event-id': event.id });
                     if (isDeadlineNear(event)) chip.classList.add('text-red-700');
-                    chip.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
+                    chip.addEventListener('click', () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }));
                     cell.append(chip);
                 });
         });
@@ -307,7 +308,7 @@ export default async function init() {
     }
 
     function appendHourEvent(lane, event, slotHour, slotLength) {
-        const chip = el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip' });
+        const chip = el('span', `${timeOf(event.start_at)} ${event.title}`, { class: 'calendar-hour-chip', 'data-event-id': event.id });
         if (event.end_at && !hasMultiDaySpan(event)) {
             const startMinutes = Number(event.start_at.slice(11, 13)) * 60 + Number(event.start_at.slice(14, 16));
             const endMinutes = Number(event.end_at.slice(11, 13)) * 60 + Number(event.end_at.slice(14, 16));
@@ -356,12 +357,13 @@ export default async function init() {
                     const band = el('button', event.title, {
                         type: 'button',
                         class: 'calendar-band calendar-band-month',
+                        'data-event-id': event.id,
                         'aria-label': `${startInfo.m}/${startInfo.d} 〜 ${endInfo.m}/${endInfo.d} ${event.title}`,
                     });
                     band.style.gridColumn = `${startIndex + 1} / ${endIndex + 2}`;
                     band.style.gridRow = String(lane + 2);
                     band.addEventListener('click', () =>
-                        openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
+                        openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
                     );
                     weekGrid.append(band);
                 });
@@ -407,9 +409,9 @@ export default async function init() {
             const eventStartInfo = parseDateStr(eventStart);
             const eventEndInfo = parseDateStr(eventEnd);
             const eventRange = `${eventStartInfo.m}/${eventStartInfo.d} 〜 ${eventEndInfo.m}/${eventEndInfo.d}`;
-            const band = el('button', event.title, { type: 'button', class: 'calendar-band' });
+            const band = el('button', event.title, { type: 'button', class: 'calendar-band', 'data-event-id': event.id });
             band.addEventListener('click', () =>
-                openEventForm({ event, onSaved: load, onOverlap: showOverlap }),
+                openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }),
             );
             if (view === 'week') {
                 band.textContent = `${eventRange} ${event.title}`;
@@ -469,9 +471,9 @@ export default async function init() {
             const day = event.start_at.slice(0, 10);
             const { m, d } = parseDateStr(day);
             const label = `${m}/${d}（${WEEKDAYS[weekdayOf(day)]}）${timeOf(event.start_at)} ${event.event_type} ${event.title}`;
-            const btn = el('button', label, { type: 'button', class: 'text-left text-slate-700 hover:text-brand' });
+            const btn = el('button', label, { type: 'button', class: 'text-left text-slate-700 hover:text-brand', 'data-event-id': event.id });
             if (isDeadlineNear(event)) btn.classList.add('text-red-700');
-            btn.addEventListener('click', () => openEventForm({ event, onSaved: load, onOverlap: showOverlap }));
+            btn.addEventListener('click', () => openEventForm({ event, onSaved: afterSave, onOverlap: showOverlap }));
             const item = el('li', null, { class: 'py-2.5 text-sm' });
             item.append(btn);
             if (event.company_name) item.append(el('span', `（${event.company_name}）`, { class: 'text-xs text-slate-500' }));
@@ -528,7 +530,7 @@ export default async function init() {
         load();
     });
     document.getElementById('btn-add-event')?.addEventListener('click', () =>
-        openEventForm({ date: todayJst(), onSaved: load, onOverlap: showOverlap }),
+        openEventForm({ date: todayJst(), onSaved: afterSave, onOverlap: showOverlap }),
     );
 
     // 保存時に重なりの警告が返ったら、上部に知らせる（API-29・30 は保存してから warnings で返す）
@@ -537,6 +539,17 @@ export default async function init() {
             notice.textContent = '時間帯が重なる予定が存在します（保存しました）';
             notice.hidden = false;
         }
+    }
+
+    // 予定を登録・編集した後：予定を読み直し、保存した予定（チップ・帯・一覧の行）を強調して、
+    // 画面の下のトーストで知らせる（2026年12月15日 決定）。
+    // 表示している範囲の外の予定は、強調せずにトーストだけ出す。削除の後は saved が無いので、読み直しだけ行う
+    async function afterSave(saved, created) {
+        await load();
+        if (!saved) return;
+        // 予定登録モーダルの form にも data-event-id が付くので、form は強調しない
+        highlight(document.querySelectorAll(`[data-event-id="${CSS.escape(String(saved.id))}"]:not(form)`));
+        showToast(created ? '予定を登録しました' : '予定を保存しました');
     }
 
     await load();

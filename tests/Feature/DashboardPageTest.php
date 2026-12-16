@@ -63,7 +63,7 @@ class DashboardPageTest extends TestCase
         $response->assertOk();
         // 直近7日間の予定と未完了タスクは、同じ横並びの枠（lg:grid-cols-2）に入れる。
         // 枠の中に、ほかの section を入れない
-        $pattern = '#<div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">(.*?)\n        </div>#s';
+        $pattern = '#<div class="mt-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">(.*?)\n        </div>#s';
         $this->assertSame(1, preg_match($pattern, $response->getContent(), $matches), '横並びの枠が1つあること');
         preg_match_all('/<section id="([a-z-]+)"/', $matches[1], $ids);
         $this->assertSame(['upcoming-events', 'open-tasks'], $ids[1]);

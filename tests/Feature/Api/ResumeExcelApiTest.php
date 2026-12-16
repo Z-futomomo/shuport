@@ -155,6 +155,21 @@ class ResumeExcelApiTest extends TestCase
         return null;
     }
 
+    /**
+     * 本人希望記入欄の下端（右半分）が、学歴の表の下端（左半分。注記のすぐ上）と同じ行になる。
+     */
+    private function assertBottomsAligned(Worksheet $sheet): void
+    {
+        $note = $this->rowOf($sheet, 'A', '※「性別」欄：記載は任意です。未記載とすることも可能です。');
+        $header = $this->rowOf($sheet, 'J', '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）');
+        $this->assertNotNull($note);
+        $this->assertNotNull($header);
+
+        // 本人希望記入欄は、見出しと3行（どれも2行を結合）
+        $range = (string) $sheet->getCell('J'.($header + 6))->getMergeRange();
+        $this->assertSame($note - 1, (int) substr(explode(':', $range)[1], 1));
+    }
+
     public function test_excel_contains_profile_contents(): void
     {
         $this->putProfile([
@@ -280,12 +295,12 @@ class ResumeExcelApiTest extends TestCase
         $this->assertSame([], $this->sideValues($sheet, 'I', 'I'));
     }
 
-    public function test_prints_on_one_a3_landscape_sheet(): void
+    public function test_prints_on_one_a4_landscape_sheet(): void
     {
         $sheet = $this->fetchSheet();
         $setup = $sheet->getPageSetup();
 
-        $this->assertSame(PageSetup::PAPERSIZE_A3, $setup->getPaperSize());
+        $this->assertSame(PageSetup::PAPERSIZE_A4, $setup->getPaperSize());
         $this->assertSame(PageSetup::ORIENTATION_LANDSCAPE, $setup->getOrientation());
         $this->assertSame('A1:Q'.$sheet->getHighestRow(), $setup->getPrintArea());
 
@@ -296,12 +311,12 @@ class ResumeExcelApiTest extends TestCase
         $this->assertSame([], $sheet->getRowBreaks());
         $this->assertSame([], $sheet->getColumnBreaks());
 
-        // 右半分の先頭は免許・資格。右半分の下端は、左半分の下端（注記の最後の行）にそろう
+        // 上は下より広く空ける
+        $this->assertGreaterThan($sheet->getPageMargins()->getBottom(), $sheet->getPageMargins()->getTop());
+
+        // 右半分の先頭は免許・資格。本人希望記入欄の下端は、学歴の表の下端にそろう
         $this->assertSame('免許・資格', $sheet->getCell('L1')->getValue());
-        $this->assertSame(
-            $this->rowOf($sheet, 'A', '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。'),
-            $sheet->getHighestRow()
-        );
+        $this->assertBottomsAligned($sheet);
     }
 
     public function test_education_over_fifteen_lines_continues_on_the_right_half(): void
@@ -369,11 +384,8 @@ class ResumeExcelApiTest extends TestCase
         }
         $this->assertLessThanOrEqual($height, $lines * $fontSize * 1.3);
 
-        // 長くても、右半分は左半分より下に伸びない
-        $this->assertSame(
-            $this->rowOf($sheet, 'A', '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。'),
-            $sheet->getHighestRow()
-        );
+        // 長くても、本人希望記入欄の下端は学歴の表の下端より下に伸びない
+        $this->assertBottomsAligned($sheet);
     }
 
     /**

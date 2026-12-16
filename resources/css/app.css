@@ -168,17 +168,6 @@
     width: auto;
 }
 
-.calendar-band-month {
-    z-index: 1;
-    align-self: stretch;
-    margin: 0.125rem;
-    text-align: center;
-}
-
-.calendar-month-band-bg {
-    background: #ffffff;
-}
-
 .calendar-weekdays {
     display: grid;
     grid-column: 1 / -1;

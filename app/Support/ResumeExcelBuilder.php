@@ -14,9 +14,10 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * API-27 履歴書Excel出力の帳票組み立て（基本設計書 v18 4.6 帳票2、
  * 画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.2）。
  *
- * 厚生労働省の履歴書様式例（A3 見開き）を、A4 縦の2ページに組み直した
- * 1シート（シート名「履歴書」）に、マイページの学歴・資格・自己PR だけを
- * 転記する。個人情報の欄と本人希望記入欄は完全な空欄。
+ * 厚生労働省の履歴書様式例と同じく A3 横1枚の見開きにし、1シート（シート名「履歴書」）の
+ * 左半分（A〜H列）に個人情報の欄と学歴、右半分（J〜Q列）に免許・資格・自己PR・本人希望記入欄を置く。
+ * マイページの学歴・資格・自己PR だけを転記し、個人情報の欄と本人希望記入欄は完全な空欄。
+ * 左右で行を共有するため、行の高さはすべて同じ（UNIT）にし、欄の高さは行の結合で作る。
  * 値はすべて文字列型で書き込み、表示形式も文字列（@）にして、
  * 先頭が = + - @ の値が数式として解釈されないようにする（セキュリティ設計 4-4）。
  */
@@ -24,20 +25,28 @@ class ResumeExcelBuilder
 {
     private const FONT = 'ＭＳ 明朝';
 
-    /** 列の幅。合計が A4 縦の印刷できる幅に収まるようにする。 */
-    private const COLUMN_WIDTHS = ['A' => 9, 'B' => 5, 'C' => 21, 'D' => 6, 'E' => 8, 'F' => 9, 'G' => 8, 'H' => 16];
+    /** 1行の高さ（pt）。欄の高さはこの倍数にする。 */
+    private const UNIT = 14;
 
-    /** 1ページ目の学歴の行数（様式例と同じ）。超えた分だけ2ページ目に続ける。 */
-    private const EDUCATION_ROWS_PAGE1 = 15;
+    /** 半分の列の幅。左（A〜H）と右（J〜Q）で同じにする。 */
+    private const HALF_WIDTHS = [9, 5, 21, 6, 8, 9, 8, 16];
+
+    /** 左右の間の列（I）の幅。 */
+    private const GUTTER_WIDTH = 4;
+
+    /** 左の学歴の行数（様式例と同じ）。超えた分は右の先頭に「学歴（続き）」として置く。 */
+    private const EDUCATION_ROWS_LEFT = 15;
 
     private const QUALIFICATION_ROWS = 6;
 
-    private const LINE_HEIGHT_PAGE1 = 28;
+    /** 表の1行・見出しに使う行の数。 */
+    private const LINE_UNITS = 2;
 
-    private const LINE_HEIGHT = 25;
+    /** @var array{from: string, year: string, month: string, content: string, to: string} */
+    private const LEFT = ['from' => 'A', 'year' => 'A', 'month' => 'B', 'content' => 'C', 'to' => 'H'];
 
-    /** Excel の行の高さの上限（pt）。 */
-    private const MAX_ROW_HEIGHT = 409;
+    /** @var array{from: string, year: string, month: string, content: string, to: string} */
+    private const RIGHT = ['from' => 'J', 'year' => 'J', 'month' => 'K', 'content' => 'L', 'to' => 'Q'];
 
     public function build(?UserProfile $profile): Spreadsheet
     {
@@ -47,30 +56,35 @@ class ResumeExcelBuilder
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('履歴書');
         $sheet->setShowGridlines(false);
-        foreach (self::COLUMN_WIDTHS as $column => $width) {
+        $sheet->getDefaultRowDimension()->setRowHeight(self::UNIT);
+        $columns = range('A', 'Q');
+        foreach ($columns as $i => $column) {
+            $width = $i < 8 ? self::HALF_WIDTHS[$i] : ($i === 8 ? self::GUTTER_WIDTH : self::HALF_WIDTHS[$i - 9]);
             $sheet->getColumnDimension($column)->setWidth($width);
         }
 
         $education = $this->educationLines($profile);
-        $continued = array_slice($education, self::EDUCATION_ROWS_PAGE1);
+        $continued = array_slice($education, self::EDUCATION_ROWS_LEFT);
 
-        // 1ページ目
+        // 左半分
         $row = $this->personalFields($sheet);
-        $row = $this->table($sheet, $row, '学歴', array_slice($education, 0, self::EDUCATION_ROWS_PAGE1),
-            self::EDUCATION_ROWS_PAGE1, self::LINE_HEIGHT_PAGE1);
-        $row = $this->notes($sheet, $row);
-        $sheet->setBreak('A'.($row - 1), Worksheet::BREAK_ROW);
+        $row = $this->table($sheet, self::LEFT, $row, '学歴',
+            array_slice($education, 0, self::EDUCATION_ROWS_LEFT), self::EDUCATION_ROWS_LEFT);
+        $leftEnd = $this->notes($sheet, $row) - 1;
 
-        // 2ページ目
+        // 右半分（左と同じ高さまで埋める。自己PR の欄が残りの高さを使う）
+        $row = 1;
         if ($continued !== []) {
-            $row = $this->table($sheet, $row, '学歴（続き）', $continued, 0);
+            $row = $this->table($sheet, self::RIGHT, $row, '学歴（続き）', $continued, 0);
         }
-        $row = $this->table($sheet, $row, '免許・資格',
+        $row = $this->table($sheet, self::RIGHT, $row, '免許・資格',
             $this->qualificationLines($profile), self::QUALIFICATION_ROWS);
-        $row = $this->gap($sheet, $row);
-        $row = $this->selfPr($sheet, $row, (string) ($profile->self_pr ?? ''), $continued === [] ? 400 : 250);
-        $row = $this->gap($sheet, $row);
-        $lastRow = $this->requests($sheet, $row);
+        $row++;
+        $requestRows = (1 + 3) * self::LINE_UNITS;
+        $selfPrRows = $leftEnd - $row - self::LINE_UNITS - 1 - $requestRows + 1;
+        $row = $this->selfPr($sheet, $row, (string) ($profile->self_pr ?? ''), $selfPrRows);
+        $row++;
+        $lastRow = max($leftEnd, $this->requests($sheet, $row));
 
         $this->printSettings($sheet, $lastRow);
 
@@ -82,74 +96,80 @@ class ResumeExcelBuilder
      */
     private function personalFields(Worksheet $sheet): int
     {
-        $this->heights($sheet, [1 => 34, 2 => 18, 3 => 62, 4 => 28, 5 => 18, 6 => 46, 7 => 24, 8 => 18, 9 => 46]);
-
-        $sheet->mergeCells('A1:C1');
+        $sheet->mergeCells('A1:C3');
         $sheet->setCellValue('A1', '履　歴　書');
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(20);
-        $sheet->mergeCells('D1:F1');
+        $sheet->mergeCells('D1:F3');
         $sheet->setCellValue('D1', '年　　月　　日現在');
         $sheet->getStyle('D1')->getAlignment()
             ->setHorizontal(Alignment::HORIZONTAL_RIGHT)->setVertical(Alignment::VERTICAL_BOTTOM);
 
         // 写真欄（枠のみ。縦 40mm・横 30mm ほど）
-        $sheet->mergeCells('H1:H3');
+        $sheet->mergeCells('H1:H8');
         $sheet->setCellValue('H1', '写真欄');
         $sheet->getStyle('H1')->getFont()->setSize(9)->getColor()->setRGB('808080');
         $sheet->getStyle('H1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $sheet->getStyle('H1:H3')->getBorders()->getOutline()
+        $sheet->getStyle('H1:H8')->getBorders()->getOutline()
             ->setBorderStyle(Border::BORDER_THIN)->getColor()->setRGB('808080');
 
-        $this->field($sheet, 'A2:B2', 'ふりがな', 'C2:F2');
-        $this->field($sheet, 'A3:B3', '氏名', 'C3:F3');
-        $sheet->getStyle('C3')->getFont()->setSize(18);
-        $this->field($sheet, 'A4:B4', '生年月日', 'C4:F4');
-        $this->field($sheet, 'G4', '※性別', 'H4');
+        $this->field($sheet, 'A4:B4', 'ふりがな', 'C4:F4');
+        $this->field($sheet, 'A5:B8', '氏名', 'C5:F8');
+        $sheet->getStyle('C5')->getFont()->setSize(18);
+        $this->field($sheet, 'A9:B10', '生年月日', 'C9:F10');
+        $this->field($sheet, 'G9:G10', '※性別', 'H9:H10');
 
-        $this->field($sheet, 'A5:B5', 'ふりがな', 'C5:F5');
-        $this->field($sheet, 'G5:H5', '電話番号', 'G6:H6');
-        $this->field($sheet, 'A6:B6', '現住所', 'C6:F6');
-        $this->field($sheet, 'A7:B7', 'メールアドレス', 'C7:H7');
-        $sheet->getStyle('A7')->getFont()->setSize(9);
-        $this->field($sheet, 'A8:B8', 'ふりがな', 'C8:F8');
-        $this->field($sheet, 'G8:H8', '電話番号', 'G9:H9');
-        $this->field($sheet, 'A9:B9', '※連絡先', 'C9:F9');
+        $this->field($sheet, 'A11:B11', 'ふりがな', 'C11:F11');
+        $this->field($sheet, 'G11:H11', '電話番号', 'G12:H14');
+        $this->field($sheet, 'A12:B14', '現住所', 'C12:F14');
+        $this->field($sheet, 'A15:B16', 'メールアドレス', 'C15:H16');
+        $sheet->getStyle('A15')->getFont()->setSize(9);
+        $this->field($sheet, 'A17:B17', 'ふりがな', 'C17:F17');
+        $this->field($sheet, 'G17:H17', '電話番号', 'G18:H20');
+        $this->field($sheet, 'A18:B20', '※連絡先', 'C18:F20');
 
-        $this->frame($sheet, 'A2:F3');
-        $this->frame($sheet, 'A4:H9');
+        $this->frame($sheet, 'A4:F8');
+        $this->frame($sheet, 'A9:H20');
 
-        return $this->gap($sheet, 10);
+        return 22;
     }
 
     /**
-     * 「年・月・内容」の表。行が足りないときは増やす。戻り値は次の空き行。
+     * 「年・月・内容」の表。1行は LINE_UNITS 行を結合して作る。行が足りないときは増やす。
+     * 戻り値は次の空き行。
      *
+     * @param  array{from: string, year: string, month: string, content: string, to: string}  $side
      * @param  list<array{ym: string, content: string}>  $lines
      */
-    private function table(Worksheet $sheet, int $row, string $title, array $lines, int $minRows, int $lineHeight = self::LINE_HEIGHT): int
+    private function table(Worksheet $sheet, array $side, int $row, string $title, array $lines, int $minRows): int
     {
+        ['from' => $from, 'year' => $year, 'month' => $month, 'content' => $content, 'to' => $to] = $side;
         $top = $row;
-        $this->heights($sheet, [$row => 22]);
-        $sheet->mergeCells("C{$row}:H{$row}");
-        foreach (['A' => '年', 'B' => '月', 'C' => $title] as $column => $label) {
-            $sheet->setCellValue("{$column}{$row}", $label);
-        }
-        $sheet->getStyle("A{$row}:H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
-        $row++;
-
         $count = max($minRows, count($lines));
-        for ($i = 0; $i < $count; $i++, $row++) {
-            $line = $lines[$i] ?? ['ym' => '', 'content' => ''];
-            $this->heights($sheet, [$row => $lineHeight]);
-            $sheet->mergeCells("C{$row}:H{$row}");
+        $header = ['ym' => '', 'content' => ''];
+        for ($i = -1; $i < $count; $i++, $row += self::LINE_UNITS) {
+            $bottom = $row + self::LINE_UNITS - 1;
+            foreach ([$year, $month] as $column) {
+                $sheet->mergeCells("{$column}{$row}:{$column}{$bottom}");
+            }
+            $sheet->mergeCells("{$content}{$row}:{$to}{$bottom}");
 
+            if ($i < 0) {
+                $sheet->setCellValue("{$year}{$row}", '年');
+                $sheet->setCellValue("{$month}{$row}", '月');
+                $sheet->setCellValue("{$content}{$row}", $title);
+                $sheet->getStyle("{$from}{$row}:{$to}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                continue;
+            }
+
+            $line = $lines[$i] ?? $header;
             $matched = preg_match('/^(\d{4})-(\d{2})$/', $line['ym'], $matches) === 1;
-            $this->textCell($sheet, "A{$row}", $matched ? $matches[1] : '');
-            $this->textCell($sheet, "B{$row}", $matched ? (string) (int) $matches[2] : '');
-            $sheet->getStyle("A{$row}:B{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $this->textCell($sheet, "{$year}{$row}", $matched ? $matches[1] : '');
+            $this->textCell($sheet, "{$month}{$row}", $matched ? (string) (int) $matches[2] : '');
+            $sheet->getStyle("{$year}{$row}:{$month}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
-            $this->textCell($sheet, "C{$row}", $line['content']);
-            $style = $sheet->getStyle("C{$row}");
+            $this->textCell($sheet, "{$content}{$row}", $line['content']);
+            $style = $sheet->getStyle("{$content}{$row}");
             $style->getAlignment()->setWrapText(true);
             $style->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
             // 長い学校名などは、2行に折り返して行の高さに収まる大きさにする
@@ -157,8 +177,8 @@ class ResumeExcelBuilder
             $style->getFont()->setSize($width <= 60 ? 11 : ($width <= 140 ? 9 : 6));
         }
 
-        $this->grid($sheet, "A{$top}:H".($row - 1));
-        $this->frame($sheet, "A{$top}:H".($row - 1));
+        $this->grid($sheet, "{$from}{$top}:{$to}".($row - 1));
+        $this->frame($sheet, "{$from}{$top}:{$to}".($row - 1));
 
         return $row;
     }
@@ -169,7 +189,6 @@ class ResumeExcelBuilder
             '※「性別」欄：記載は任意です。未記載とすることも可能です。',
             '※「連絡先」欄：現住所以外に連絡を希望する場合のみ記入してください。',
         ] as $note) {
-            $this->heights($sheet, [$row => 12]);
             $sheet->setCellValue("A{$row}", $note);
             $sheet->getStyle("A{$row}")->getFont()->setSize(8);
             $row++;
@@ -179,34 +198,37 @@ class ResumeExcelBuilder
     }
 
     /**
-     * 自己PR（マイページの self_pr。1,000字まで）。長さに合わせて文字の大きさと
-     * 行の高さを決め、途中で切れないようにする。戻り値は次の空き行。
+     * 自己PR（マイページの self_pr。1,000字まで）。欄の高さ（$rows 行）に収まる大きさの
+     * 文字にする。6pt でも収まらないときだけ、欄の行を増やす。戻り値は次の空き行。
      */
-    private function selfPr(Worksheet $sheet, int $row, string $text, int $minHeight): int
+    private function selfPr(Worksheet $sheet, int $row, string $text, int $rows): int
     {
         $this->boxHeader($sheet, $row, '自己PR');
-        $top = $row++;
-        $sheet->mergeCells("A{$row}:H{$row}");
-        $this->textCell($sheet, "A{$row}", $text);
-        $sheet->getStyle("A{$row}")->getAlignment()
-            ->setWrapText(true)
-            ->setHorizontal(Alignment::HORIZONTAL_LEFT)
-            ->setVertical(Alignment::VERTICAL_TOP);
+        $top = $row;
+        $row += self::LINE_UNITS;
 
+        $rows = max(1, $rows);
         $size = 11;
         $height = 0.0;
-        // 9pt までは欄の高さに収める。改行が多く、9pt でも行の高さの上限を超えるときだけ、さらに小さくする
         foreach ([11, 10, 9, 8, 7, 6] as $size) {
             $height = $this->textLines($text, $size) * $size * 1.35 + 8;
-            if ($height <= ($size > 9 ? $minHeight : self::MAX_ROW_HEIGHT)) {
+            if ($height <= $rows * self::UNIT) {
                 break;
             }
         }
-        $sheet->getStyle("A{$row}")->getFont()->setSize($size);
-        $this->heights($sheet, [$row => min(self::MAX_ROW_HEIGHT, max($minHeight, $height))]);
-        $this->frame($sheet, "A{$top}:H{$row}");
+        $rows = max($rows, (int) ceil($height / self::UNIT));
+        $bottom = $row + $rows - 1;
 
-        return $row + 1;
+        $sheet->mergeCells("J{$row}:Q{$bottom}");
+        $this->textCell($sheet, "J{$row}", $text);
+        $sheet->getStyle("J{$row}")->getAlignment()
+            ->setWrapText(true)
+            ->setHorizontal(Alignment::HORIZONTAL_LEFT)
+            ->setVertical(Alignment::VERTICAL_TOP);
+        $sheet->getStyle("J{$row}")->getFont()->setSize($size);
+        $this->frame($sheet, "J{$top}:Q{$bottom}");
+
+        return $bottom + 1;
     }
 
     /**
@@ -230,18 +252,18 @@ class ResumeExcelBuilder
     private function requests(Worksheet $sheet, int $row): int
     {
         $this->boxHeader($sheet, $row, '本人希望記入欄（特に給料・職種・勤務時間・勤務地・その他についての希望などがあれば記入）');
-        $sheet->getStyle("A{$row}")->getFont()->setSize(9);
+        $sheet->getStyle("J{$row}")->getFont()->setSize(9);
         $top = $row;
         for ($i = 0; $i < 3; $i++) {
-            $row++;
-            $this->heights($sheet, [$row => self::LINE_HEIGHT]);
-            $sheet->mergeCells("A{$row}:H{$row}");
-            $this->textCell($sheet, "A{$row}", '');
+            $row += self::LINE_UNITS;
+            $sheet->mergeCells("J{$row}:Q".($row + self::LINE_UNITS - 1));
+            $this->textCell($sheet, "J{$row}", '');
         }
-        $this->grid($sheet, "A{$top}:H{$row}");
-        $this->frame($sheet, "A{$top}:H{$row}");
+        $last = $row + self::LINE_UNITS - 1;
+        $this->grid($sheet, "J{$top}:Q{$last}");
+        $this->frame($sheet, "J{$top}:Q{$last}");
 
-        return $row;
+        return $last;
     }
 
     /**
@@ -305,12 +327,20 @@ class ResumeExcelBuilder
         return $lines;
     }
 
+    /**
+     * A3 横の1枚に、左右の両方を収める。
+     */
     private function printSettings(Worksheet $sheet, int $lastRow): void
     {
+        for ($row = 1; $row <= $lastRow; $row++) {
+            $sheet->getRowDimension($row)->setRowHeight(self::UNIT);
+        }
         $sheet->getPageSetup()
-            ->setOrientation(PageSetup::ORIENTATION_PORTRAIT)
-            ->setPaperSize(PageSetup::PAPERSIZE_A4)
-            ->setPrintArea("A1:H{$lastRow}")
+            ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
+            ->setPaperSize(PageSetup::PAPERSIZE_A3)
+            ->setPrintArea("A1:Q{$lastRow}")
+            ->setFitToWidth(1)
+            ->setFitToHeight(1)
             ->setHorizontalCentered(true);
         $sheet->getPageMargins()
             ->setTop(0.5)->setBottom(0.4)->setLeft(0.5)->setRight(0.5)
@@ -338,28 +368,11 @@ class ResumeExcelBuilder
 
     private function boxHeader(Worksheet $sheet, int $row, string $title): void
     {
-        $this->heights($sheet, [$row => 22]);
-        $sheet->mergeCells("A{$row}:H{$row}");
-        $sheet->setCellValue("A{$row}", $title);
-        $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
-        $this->grid($sheet, "A{$row}:H{$row}");
-    }
-
-    private function gap(Worksheet $sheet, int $row): int
-    {
-        $this->heights($sheet, [$row => 8]);
-
-        return $row + 1;
-    }
-
-    /**
-     * @param  array<int, float|int>  $heights
-     */
-    private function heights(Worksheet $sheet, array $heights): void
-    {
-        foreach ($heights as $row => $height) {
-            $sheet->getRowDimension($row)->setRowHeight($height);
-        }
+        $bottom = $row + self::LINE_UNITS - 1;
+        $sheet->mergeCells("J{$row}:Q{$bottom}");
+        $sheet->setCellValue("J{$row}", $title);
+        $sheet->getStyle("J{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setIndent(1);
+        $this->grid($sheet, "J{$row}:Q{$bottom}");
     }
 
     private function grid(Worksheet $sheet, string $range): void

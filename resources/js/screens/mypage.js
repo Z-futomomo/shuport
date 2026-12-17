@@ -25,10 +25,13 @@ const MONTH_CONTROL_CLS =
 const TEXTAREA_CLS =
     'mt-space-2 block w-full min-w-0 rounded-md border border-border bg-bg-surface px-space-3 py-space-3 text-body text-text-primary placeholder:font-normal placeholder:text-text-muted focus-visible:border-brand-main focus-visible:outline-2 focus-visible:outline-focus-ring';
 const ROW_CLS = 'grid gap-space-3 rounded-md bg-bg-page p-space-3 sm:grid-cols-2';
+const COPY_BUTTON_CLS =
+    'flex h-space-8 w-space-8 items-center justify-center rounded-md text-text-muted hover:bg-selected-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
 const autoResizeTextareas = new WeakSet();
 const textareaMaxHeightCache = new WeakMap();
 const monthPickerSync = new WeakMap();
 
+let copyFieldId = 0;
 let selectFieldId = 0;
 
 function el(tag, attrs = {}) {
@@ -95,6 +98,94 @@ function initializeTextareaAutoResize(textarea) {
     autoResizeTextareas.add(textarea);
     textarea.addEventListener('input', () => resizeTextarea(textarea));
     resizeTextarea(textarea);
+}
+
+function createCopyIcon() {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(namespace, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2.2');
+    icon.setAttribute('stroke-linecap', 'square');
+    icon.setAttribute('stroke-linejoin', 'miter');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.classList.add('h-6', 'w-6');
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute(
+        'd',
+        'M11 2h6l4 4v9a2 2 0 0 1-2 2h-2M17 2v4h4M5 7h7l4 4v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Zm7 0v4h4',
+    );
+    icon.append(path);
+    return icon;
+}
+
+function createCheckIcon() {
+    const namespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(namespace, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '2.5');
+    icon.setAttribute('stroke-linecap', 'round');
+    icon.setAttribute('stroke-linejoin', 'round');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    icon.classList.add('h-6', 'w-6', 'text-text-primary');
+    const path = document.createElementNS(namespace, 'path');
+    path.setAttribute('d', 'M5 12.5 10 17.5 20 7');
+    icon.append(path);
+    return icon;
+}
+
+function bindCopyButton(button, input) {
+    if (button.dataset.copyBound) return;
+    button.dataset.copyBound = 'true';
+    button.append(createCopyIcon());
+    const status = el('span', { class: 'sr-only', role: 'status' });
+    button.after(status);
+    let resetTimer;
+
+    button.addEventListener('click', async () => {
+        window.clearTimeout(resetTimer);
+        try {
+            await navigator.clipboard.writeText(input.value);
+            status.textContent = '入力内容をコピーしました';
+            button.title = 'コピーしました';
+            button.replaceChildren(createCheckIcon());
+            resetTimer = window.setTimeout(() => {
+                button.replaceChildren(createCopyIcon());
+                button.removeAttribute('title');
+            }, 1500);
+        } catch {
+            status.textContent = '入力内容をコピーできませんでした';
+            button.title = 'コピーできませんでした';
+            button.replaceChildren(createCopyIcon());
+            resetTimer = window.setTimeout(() => {
+                button.removeAttribute('title');
+            }, 2000);
+        }
+    });
+}
+
+function initializeStaticCopyButtons() {
+    document.querySelectorAll('[data-copy-target]').forEach((button) => {
+        const input = document.getElementById(button.dataset.copyTarget);
+        if (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) {
+            bindCopyButton(button, input);
+        }
+    });
+}
+
+function createCopyButton(input, labelText) {
+    const isTextarea = input.tagName === 'TEXTAREA';
+    const button = el('button', {
+        type: 'button',
+        'aria-label': `${labelText}をコピー`,
+        class: `${COPY_BUTTON_CLS} ${isTextarea ? '' : 'absolute right-0 top-1/2 -translate-y-1/2'}`,
+    });
+    return button;
 }
 
 function createEditableCombobox(
@@ -574,15 +665,40 @@ function labeledInput(labelText, input, { preferBelow = false } = {}) {
         return wrap;
     }
 
+    const isCopyable =
+        input.tagName === 'TEXTAREA' || (input.tagName === 'INPUT' && input.type === 'text');
+    if (isCopyable) {
+        const inputId = input.id || `mypage-copy-field-${++copyFieldId}`;
+        input.id = inputId;
+        label.setAttribute('for', inputId);
+        label.textContent = labelText;
+        input.classList.remove('mt-space-2', 'px-space-3');
+        input.classList.add('pl-space-3', input.tagName === 'TEXTAREA' ? 'pr-space-3' : 'pr-space-8');
+        const fieldHeader = el('div');
+        fieldHeader.append(label);
+        const button = createCopyButton(input, labelText);
+        const isTextarea = input.tagName === 'TEXTAREA';
+        const control = el('div', { class: isTextarea ? 'mt-space-2' : 'relative mt-space-2' });
+        if (isTextarea) {
+            fieldHeader.classList.add('flex', 'items-start', 'justify-between', 'gap-space-2');
+            fieldHeader.append(button);
+            control.append(input);
+        } else {
+            control.append(input, button);
+        }
+        bindCopyButton(button, input);
+        wrap.append(fieldHeader, control);
+        if (isTextarea) {
+            initializeTextareaAutoResize(input);
+        }
+        return wrap;
+    }
+
     const inputId = input.id || `mypage-field-${++selectFieldId}`;
     input.id = inputId;
     label.setAttribute('for', inputId);
     label.textContent = labelText;
     wrap.append(label, input);
-
-    if (input.tagName === 'TEXTAREA') {
-        initializeTextareaAutoResize(input);
-    }
 
     return wrap;
 }
@@ -838,6 +954,7 @@ export function initializeQualifications(qualifications, hasQualifications) {
 }
 
 export function initializeProfileTabs() {
+    initializeStaticCopyButtons();
     document.querySelectorAll('#profile-form textarea').forEach(initializeTextareaAutoResize);
 
     const requiredTab = document.getElementById('tab-required');

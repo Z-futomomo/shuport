@@ -14,7 +14,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  * API-27 履歴書Excel出力の帳票組み立て（基本設計書 v18 4.6 帳票2、
  * 画面詳細設計書〔企業追加・ES作成・帳票〕v0.4 5.2）。
  *
- * 厚生労働省の履歴書様式例と同じく A3 横1枚の見開きにし、1シート（シート名「履歴書」）の
+ * 厚生労働省の履歴書様式例と同じ見開きの形を A4 横1枚に縮小して印刷するようにし、1シート（シート名「履歴書」）の
  * 左半分（A〜H列）に個人情報の欄と学歴、右半分（J〜Q列）に免許・資格・自己PR・本人希望記入欄を置く。
  * マイページの学歴・資格・自己PR だけを転記し、個人情報の欄と本人希望記入欄は完全な空欄。
  * 左右で行を共有するため、行の高さはすべて同じ（UNIT）にし、欄の高さは行の結合で作る。
@@ -70,9 +70,10 @@ class ResumeExcelBuilder
         $row = $this->personalFields($sheet);
         $row = $this->table($sheet, self::LEFT, $row, '学歴',
             array_slice($education, 0, self::EDUCATION_ROWS_LEFT), self::EDUCATION_ROWS_LEFT);
-        $leftEnd = $this->notes($sheet, $row) - 1;
+        $educationEnd = $row - 1;
+        $notesEnd = $this->notes($sheet, $row) - 1;
 
-        // 右半分（左と同じ高さまで埋める。自己PR の欄が残りの高さを使う）
+        // 右半分（下端を学歴の表の下端にそろえる。自己PR の欄が残りの高さを使う）
         $row = 1;
         if ($continued !== []) {
             $row = $this->table($sheet, self::RIGHT, $row, '学歴（続き）', $continued, 0);
@@ -81,10 +82,10 @@ class ResumeExcelBuilder
             $this->qualificationLines($profile), self::QUALIFICATION_ROWS);
         $row++;
         $requestRows = (1 + 3) * self::LINE_UNITS;
-        $selfPrRows = $leftEnd - $row - self::LINE_UNITS - 1 - $requestRows + 1;
+        $selfPrRows = $educationEnd - $row - self::LINE_UNITS - 1 - $requestRows + 1;
         $row = $this->selfPr($sheet, $row, (string) ($profile->self_pr ?? ''), $selfPrRows);
         $row++;
-        $lastRow = max($leftEnd, $this->requests($sheet, $row));
+        $lastRow = max($notesEnd, $this->requests($sheet, $row));
 
         $this->printSettings($sheet, $lastRow);
 
@@ -328,7 +329,7 @@ class ResumeExcelBuilder
     }
 
     /**
-     * A3 横の1枚に、左右の両方を収める。
+     * A4 横の1枚に、左右の両方を縮小して収める。上は少し広めに空ける。
      */
     private function printSettings(Worksheet $sheet, int $lastRow): void
     {
@@ -337,13 +338,13 @@ class ResumeExcelBuilder
         }
         $sheet->getPageSetup()
             ->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)
-            ->setPaperSize(PageSetup::PAPERSIZE_A3)
+            ->setPaperSize(PageSetup::PAPERSIZE_A4)
             ->setPrintArea("A1:Q{$lastRow}")
             ->setFitToWidth(1)
             ->setFitToHeight(1)
             ->setHorizontalCentered(true);
         $sheet->getPageMargins()
-            ->setTop(0.5)->setBottom(0.4)->setLeft(0.5)->setRight(0.5)
+            ->setTop(0.8)->setBottom(0.4)->setLeft(0.5)->setRight(0.5)
             ->setHeader(0.2)->setFooter(0.2);
     }
 

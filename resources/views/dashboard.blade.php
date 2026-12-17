@@ -64,7 +64,7 @@
             </div>
         </section>
 
-        <div class="mt-5 grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+        <div class="mt-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
             <section id="upcoming-events" class="min-h-[190px] rounded-lg border border-slate-200 bg-white px-5 py-5" aria-busy="true">
                 <div class="flex items-center justify-between">
                     <h2 class="text-base font-bold text-slate-800">直近7日間の予定</h2>

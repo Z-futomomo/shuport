@@ -31,8 +31,8 @@ class TaskListPageTest extends TestCase
             'data-filter="open" aria-pressed="false">未完了<',
             'data-filter="done" aria-pressed="false">完了済み<',
         ], false);
-        // 見出しの横のボタンは「追加」（2026-12-15 の指示）
-        $this->assertMatchesRegularExpression('/タスク一覧<\/h1>\s*<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
+        // 画面の上のボタンは「追加」（2026-12-15 の指示）。本文の見出しは置かず、ボタンを右に寄せる（2026-12-18 の指示）
+        $this->assertMatchesRegularExpression('/<div class="flex flex-wrap items-center justify-end gap-3">\s*<button type="button" data-add-task[^>]*>\s*<svg.*?<\/svg>\s*追加\s*<\/button>/s', $response->getContent());
     }
 
     public function test_filter_panel_is_closed_at_first(): void
@@ -94,7 +94,8 @@ class TaskListPageTest extends TestCase
             '企業<span', '任意</span>', 'id="task-company" type="text" role="combobox"', 'placeholder="企業名の一部を入力して選ぶ"',
             '保存</button>',
         ], false);
-        $response->assertDontSee('キャンセル');
+        // 共通レイアウトのログアウトの確認（2026-12-18 の指示）の「キャンセル」は、この画面のものではないので除いて確かめる
+        $this->assertStringNotContainsString('キャンセル', (string) preg_replace('#<dialog id="logout-dialog".*?</dialog>#s', '', (string) $response->getContent()));
         // エラーと期限の注意は、入力を受けてから項目の直下に出す
         foreach (['task-title-error', 'task-due-date-error', 'task-due-past', 'task-company-error'] as $id) {
             $this->assertMatchesRegularExpression('/<p id="'.$id.'"[^>]* hidden>/', $response->getContent());
